@@ -39,6 +39,13 @@ function snapshot() {
   };
 }
 function choose(panel, control, label) {
+  if (control === "group") {
+    const group = [...panel.shadowRoot.querySelectorAll(".ha-plus-collection-item")]
+      .find(button => button.textContent === label);
+    assert.ok(group, `Missing group: ${label}`);
+    group.click();
+    return;
+  }
   const trigger = panel.shadowRoot.querySelector(`[data-control="${control}"]`);
   trigger.click();
   assert.equal(trigger.getAttribute("aria-expanded"), "true");
@@ -53,7 +60,7 @@ function apply(panel) {
 test("select group, mode, duration; apply one request with no separate toggles", async () => {
   const { panel, calls } = await setup(snapshot());
   assert.match(text(panel.shadowRoot), /Your groups/);
-  assert.equal(panel.shadowRoot.querySelector("select"), null);
+  assert.equal(panel.shadowRoot.querySelector("label[for=group-navigation]").textContent, "Your groups");
   assert.equal(panel.shadowRoot.querySelector('[role="switch"]'), null);
   choose(panel, "group", "Safety");
   choose(panel, "mode", "Missile Alert");
@@ -69,10 +76,10 @@ test("select group, mode, duration; apply one request with no separate toggles",
 
 test("group heading connects active setting to inactive chips; None clears group", async () => {
   const { panel, calls } = await setup(snapshot());
+  choose(panel, "group", "Presence");
   const presence = [...panel.shadowRoot.querySelectorAll(".group")].find(card => card.querySelector("h3").textContent === "Presence");
   assert.equal(presence.querySelector(".group-state").textContent, "Home");
   assert.equal(presence.querySelector('.chip[aria-label="Away: inactive"]').textContent, "Away");
-  choose(panel, "group", "Presence");
   choose(panel, "mode", "None · normal behavior");
   apply(panel);
   await tick();
@@ -82,7 +89,7 @@ test("group heading connects active setting to inactive chips; None clears group
 
 test("custom dropdown supports keyboard open/escape and refresh is icon-only", async () => {
   const { window, panel } = await setup(snapshot());
-  const trigger = panel.shadowRoot.querySelector('[data-control="group"]');
+  const trigger = panel.shadowRoot.querySelector('[data-control="mode"]');
   const event = new window.Event("keydown", { bubbles: true, cancelable: true });
   event.key = "ArrowDown";
   trigger.dispatchEvent(event);
@@ -177,8 +184,8 @@ test("registered monochrome logo matches the supplied SVG asset", async () => {
   assert.ok(svg.includes(`d="${icon.path}"`));
 });
 
-test("panel and compact card use only the shared app stylesheet", async () => {
-  const { appStyles } = await import("@ha-plus/ui");
+test("panel uses shared collection styles and compact card uses the shared app stylesheet", async () => {
+  const { appStyles, collectionLayoutStyles } = await import("@ha-plus/ui");
   const { window, panel, hass } = await setup(snapshot());
   const card = window.document.createElement("modes-plus-card");
   window.document.body.append(card);
@@ -186,11 +193,22 @@ test("panel and compact card use only the shared app stylesheet", async () => {
   await tick();
   for (const view of [panel, card]) {
     assert.equal([...view.shadowRoot.children].filter(node => node.localName === "style").length, 1);
-    assert.equal(view.shadowRoot.querySelector("style").textContent, appStyles);
+    const css = view.shadowRoot.querySelector("style").textContent;
+    if (view === panel) assert.ok(css.startsWith(appStyles + collectionLayoutStyles));
+    else assert.equal(css, appStyles);
     assert.equal(view.shadowRoot.querySelector("[style]"), null);
     assert.ok(view.shadowRoot.querySelector(".ha-plus-form-grid"));
     assert.ok(view.shadowRoot.querySelector(".ha-plus-card-grid"));
   }
+});
+
+test("mobile group selector updates the active sidebar row and mode controls", async () => {
+  const { panel, window } = await setup(snapshot());
+  const picker = panel.shadowRoot.querySelector("#group-navigation");
+  picker.querySelector('option[value="group:Safety"]').selected = true;
+  picker.dispatchEvent(new window.Event("change"));
+  assert.equal(panel.shadowRoot.querySelector('.ha-plus-collection-item[aria-current="page"]').textContent, "Safety");
+  assert.equal(panel.shadowRoot.querySelector(".group h3").textContent, "Safety");
 });
 
 test("group drafts survive refresh and narrow-layout changes", async () => {

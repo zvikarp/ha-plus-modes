@@ -47,7 +47,7 @@
     inactive: "inactive"
   };
 
-  // node_modules/@ha-plus/ui/src/dom.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/dom.js
   function el(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== void 0) node.textContent = text;
@@ -73,7 +73,7 @@
     return node;
   }
 
-  // node_modules/@ha-plus/ui/src/native.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/native.js
   function iconButton(label, name, handler, disabled = false) {
     const node = el("ha-icon-button");
     node.label = label;
@@ -119,7 +119,7 @@
     control.focus?.();
   }
 
-  // node_modules/@ha-plus/ui/src/styles.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/styles.js
   var panelHeaderStyles = `
   .ha-plus-header {
     position: sticky;
@@ -573,7 +573,7 @@
   }
 `;
 
-  // node_modules/@ha-plus/ui/src/preferences.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/preferences.js
   function haContext() {
     if (typeof window === "undefined") return void 0;
     try {
@@ -627,7 +627,7 @@
     }).format(date);
   }
 
-  // node_modules/@ha-plus/ui/src/translations/en.json
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/translations/en.json
   var en_default2 = {
     save: "Save",
     cancel: "Cancel",
@@ -649,7 +649,7 @@
     component_load_failed: "Home Assistant could not load {component}. Reload and try again."
   };
 
-  // node_modules/@ha-plus/ui/src/localize.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/localize.js
   var nativeKeys = {
     save: "ui.common.save",
     cancel: "ui.common.cancel",
@@ -675,7 +675,7 @@
     });
   }
 
-  // node_modules/@ha-plus/ui/src/ha-actions.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/ha-actions.js
   function showMoreInfo(host, entityId) {
     if (!/^[a-z_]+\.[a-z0-9_]+$/.test(entityId || "")) return false;
     const root = host || (() => {
@@ -714,7 +714,82 @@
     view.dispatchEvent(new view.CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
-  // node_modules/@ha-plus/ui/src/loader.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/collection-layout.js
+  var collectionLayoutStyles = `
+  .ha-plus-collection-layout {
+    --ha-plus-collection-header-height: var(--header-height, 56px);
+    display: grid;
+    grid-template-columns: 256px minmax(0, 1fr);
+    min-height: calc(100dvh - var(--ha-plus-collection-header-height));
+  }
+  .ha-plus-collection-layout.ha-plus-embedded { --ha-plus-collection-header-height: 0px; }
+  .ha-plus-collection-nav {
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: var(--ha-plus-collection-header-height);
+    height: calc(100dvh - var(--ha-plus-collection-header-height));
+    box-sizing: border-box;
+    padding: 12px 8px;
+    border-inline-end: 1px solid var(--divider-color, #e0e0e0);
+    background: var(--sidebar-background-color, var(--card-background-color, #fff));
+  }
+  .ha-plus-collection-items { flex: 1; overflow: auto; min-height: 0; }
+  .ha-plus-collection-nav h2 { margin: 20px 16px 8px; color: var(--secondary-text-color, #727272); font-size: 12px; font-weight: 500; }
+  .ha-plus-collection-item {
+    display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px;
+    box-sizing: border-box; padding: 8px 16px; border: 0; border-radius: 4px;
+    background: transparent; color: var(--primary-text-color, #212121); text-align: start;
+    font: inherit; text-decoration: none; cursor: pointer;
+  }
+  .ha-plus-collection-item:hover { background: var(--secondary-background-color, #f5f5f5); }
+  .ha-plus-collection-item[aria-current=page] { color: var(--primary-color, #03a9f4); background: var(--ha-color-fill-primary-quiet-resting, var(--secondary-background-color, #f5f5f5)); }
+  .ha-plus-collection-item:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
+  .ha-plus-collection-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ha-plus-collection-count { color: var(--secondary-text-color, #727272); font-size: 12px; }
+  .ha-plus-collection-create { padding: 16px 8px 4px; }
+  .ha-plus-create-button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--ha-button-border-radius, 999px);
+    background: var(--ha-color-fill-primary-normal-resting, #d9f2fc);
+    color: var(--ha-color-on-primary-quiet, var(--primary-color, #03a9f4));
+    text-decoration: none; font: 500 14px var(--ha-font-family-body, var(--primary-font-family, Roboto, sans-serif)); cursor: pointer;
+  }
+  ha-button.ha-plus-create-button, mwc-button.ha-plus-create-button { padding: 0; background: transparent; }
+  .ha-plus-collection-create .ha-plus-create-button { width: 100%; box-sizing: border-box; --ha-button-width: 100%; }
+  .ha-plus-create-button:hover { background: var(--ha-color-fill-primary-normal-hover, #caebf9); }
+  .ha-plus-create-button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 3px; }
+  .ha-plus-create-button ha-icon { --mdc-icon-size: 20px; }
+  .ha-plus-collection-body { display: flex; flex-direction: column; min-width: 0; min-height: calc(100dvh - var(--ha-plus-collection-header-height)); }
+  .ha-plus-collection-content { flex: 1; min-width: 0; width: 100%; max-width: 1000px; margin-inline: auto; padding: 24px; box-sizing: border-box; }
+  .ha-plus-collection-mobile { display: none; padding: 16px; }
+  .ha-plus-collection-mobile label { display: block; margin-bottom: 8px; color: var(--secondary-text-color, #727272); }
+  .ha-plus-collection-mobile select { width: 100%; min-height: 48px; padding: 8px 12px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); border: 1px solid var(--divider-color, #e0e0e0); border-radius: 4px; font: inherit; }
+  .ha-plus-collection-mobile .ha-plus-create-button { margin-top: 12px; }
+  .ha-plus-collection-host { container-type: inline-size; }
+  @media (max-width: 750px) {
+    .ha-plus-collection-layout { display: block; }
+    .ha-plus-collection-nav { display: none; }
+    .ha-plus-collection-mobile { display: block; }
+    .ha-plus-collection-content { padding: 0 16px 24px; }
+  }
+  @container (max-width: 750px) {
+    .ha-plus-collection-layout { display: block; }
+    .ha-plus-collection-nav { display: none; }
+    .ha-plus-collection-mobile { display: block; }
+    .ha-plus-collection-content { padding: 0 16px 24px; }
+  }
+`;
+  function collectionCreateButton(label, handler, disabled = false) {
+    const control = button(void 0, handler, disabled, "ha-plus-create-button");
+    if (control.localName === "ha-button") control.appearance = "filled";
+    const plus = icon("mdi:plus");
+    if (control.localName !== "button") plus.slot = control.localName === "mwc-button" ? "icon" : "start";
+    control.append(plus, document.createTextNode(label));
+    return control;
+  }
+
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/loader.js
   var nativeComponents;
   async function loadNativeComponents(host) {
     const required = ["ha-form", "ha-checkbox", "ha-dialog", "ha-icon-button"];
@@ -760,7 +835,7 @@
     await nativeComponents;
   }
 
-  // node_modules/@ha-plus/ui/src/footer.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/footer.js
   var footerStyles = `
   .ha-plus-footer {
     display: flex;
@@ -797,7 +872,7 @@
     return footer;
   }
 
-  // node_modules/@ha-plus/ui/src/index.js
+  // ../../../../Users/zvikarp/.codex/worktrees/ha-plus-mobile/ha-plus-modes/node_modules/@ha-plus/ui/src/index.js
   /*! @ha-plus/ui v0.3.3 | MIT | Copyright (c) 2026 HA+ contributors | https://github.com/zvikarp/ha-plus-packages/blob/main/LICENSE */
   var nextId = 0;
   function dropdown(key, label, options, value, change, disabled, hass) {
@@ -951,6 +1026,18 @@
     getIcon: async (name) => name === "logo" ? { path: LOGO_PATH, viewBox: "0 0 513 512" } : void 0
   };
   var DURATIONS = [[0, "until_cleared"], [30, "30_minutes"], [60, "1_hour"], [120, "2_hours"], [480, "8_hours"]];
+  var panelStyles = appStyles + collectionLayoutStyles + `
+  .ha-plus-collection-content .ha-plus-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ha-plus-collection-content .ha-plus-form-grid .primary {
+    grid-column: 1 / -1;
+  }
+  .ha-plus-collection-content .ha-plus-row h3 { min-width: 0; overflow-wrap: anywhere; }
+  @container (max-width: 460px) {
+    .ha-plus-collection-content .ha-plus-form-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+`;
   var ModesView = class extends HTMLElement {
     _t(key, values) {
       return localize(this._hass, en_default, key, values);
@@ -1081,7 +1168,9 @@
         this._selection.mode = group?.members.find((mode) => mode.active)?.id || "";
       }
       this._render();
-      focusControl(this.shadowRoot.querySelector(`[data-control="${key}"]`));
+      if (key !== "group" || this.localName === "modes-plus-card") {
+        focusControl(this.shadowRoot.querySelector(`[data-control="${key}"]`));
+      }
     }
     _apply(group) {
       return this._action("select", {
@@ -1091,7 +1180,7 @@
         ...!group.group ? { standalone_mode_id: group.members[0].id } : {}
       });
     }
-    _controls(groups) {
+    _controls(groups, compact) {
       if (!groups.length) return el("p", this._t("create_a_mode_in_devices_services_to_get_started"), "ha-plus-muted");
       let group = groups.find((item) => item.key === this._selection.group);
       if (!group) {
@@ -1101,8 +1190,8 @@
       }
       if (!group.members.some((mode) => mode.id === this._selection.mode)) this._selection.mode = "";
       const form = el("div", void 0, "controls ha-plus-form-grid");
+      if (compact) form.append(dropdown("group", this._t("group"), groups.map((item) => ({ value: item.key, label: item.name })), group.key, (value) => this._choose("group", value), this._busy, this._hass));
       form.append(
-        dropdown("group", this._t("group"), groups.map((item) => ({ value: item.key, label: item.name })), group.key, (value) => this._choose("group", value), this._busy, this._hass),
         dropdown("mode", this._t("mode"), [{ value: "", label: this._t("none_normal_behavior") }, ...group.members.map((mode) => ({ value: mode.id, label: mode.name }))], this._selection.mode, (value) => this._choose("mode", value), this._busy || !group.members.length, this._hass),
         dropdown("duration", this._t("duration"), DURATIONS.map(([value, label]) => ({ value, label: this._t(label) })), this._selection.duration, (value) => this._choose("duration", value), this._busy || !this._selection.mode, this._hass),
         button(this._t("apply"), () => this._apply(group), this._busy || !group.members.length, "primary")
@@ -1188,10 +1277,49 @@
       detail.append(form);
       return detail;
     }
+    _groupNavigation(groups, nav, mobile) {
+      const selected = this._selection.group;
+      const label = this._t("your_groups");
+      nav.setAttribute("aria-label", label);
+      const items = el("div", void 0, "ha-plus-collection-items");
+      items.append(el("h2", label));
+      const picker = el("select");
+      picker.id = "group-navigation";
+      picker.dataset.control = "group";
+      picker.disabled = this._busy;
+      const pickerLabel = el("label", label);
+      pickerLabel.setAttribute("for", picker.id);
+      for (const group of groups) {
+        const choice = el("button", void 0, "ha-plus-collection-item");
+        choice.type = "button";
+        choice.dataset.control = `group-${group.key}`;
+        choice.disabled = this._busy;
+        choice.setAttribute("aria-current", group.key === selected ? "page" : "false");
+        choice.append(icon("mdi:layers-outline"), el("span", group.name, "ha-plus-collection-name"));
+        choice.addEventListener("click", () => this._choose("group", group.key));
+        items.append(choice);
+        const option = el("option", group.name);
+        option.value = group.key;
+        option.selected = group.key === selected;
+        picker.append(option);
+      }
+      picker.addEventListener("change", () => this._choose("group", picker.value));
+      nav.replaceChildren(items);
+      const canAdd = this._hass.user?.is_admin;
+      mobile.hidden = !groups.length && !canAdd;
+      if (groups.length) mobile.append(pickerLabel, picker);
+      if (canAdd) {
+        const addMode = () => collectionCreateButton(this._t("add_mode"), () => navigate(this, integrationUrl(DOMAIN, true)));
+        const actions = el("div", void 0, "ha-plus-collection-create");
+        actions.append(addMode());
+        nav.append(actions);
+        mobile.append(addMode());
+      }
+    }
     _render() {
       const focused = this.shadowRoot.activeElement?.dataset.control;
-      this.shadowRoot.replaceChildren(el("style", appStyles));
       const compact = this.localName === "modes-plus-card";
+      this.shadowRoot.replaceChildren(el("style", compact ? appStyles : panelStyles));
       const root = el(compact ? "ha-card" : "div", void 0, compact ? "ha-plus-compact" : "");
       if (!compact) {
         root.append(panelHeader("HA+ Modes", {
@@ -1203,15 +1331,22 @@
           refreshing: this._loading
         }));
       }
-      const main = el("main", void 0, compact ? "ha-plus-compact-content" : "ha-plus-content");
-      const body = el("div", void 0, compact ? "" : "ha-plus-page-body");
+      const main = el("main", void 0, compact ? "ha-plus-compact-content" : "ha-plus-collection-content");
+      const layout = el("div", void 0, compact ? "" : "ha-plus-collection-layout");
+      const nav = el("nav", void 0, "ha-plus-collection-nav");
+      const mobile = el("div", void 0, "ha-plus-collection-mobile");
+      mobile.hidden = true;
+      const body = el("div", void 0, compact ? "" : "ha-plus-collection-body");
+      if (!compact) body.append(mobile);
       body.append(main);
       if (!compact) body.append(appFooter({
         githubUrl: "https://github.com/zvikarp/ha-plus-modes",
         documentationUrl: "https://github.com/zvikarp/ha-plus-modes#readme",
         version: this._panel?.config?.version
       }));
-      root.append(body);
+      if (!compact) layout.append(nav);
+      layout.append(body);
+      root.append(layout);
       if (compact) main.append(el("h2", this._config?.title || this._t("home_modes")));
       if (this._uiError) {
         const error = notice(this._uiError, "error");
@@ -1228,22 +1363,24 @@
         this.shadowRoot.append(root);
         return;
       }
-      let modes = [...this._data.modes].sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
+      const modes = [...this._data.modes].sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
       const groups = this._groups(modes);
       this._currentGroups = groups;
       const controls = compact ? el("section") : el("ha-card", void 0, "ha-plus-padded-card");
       if (!compact) controls.append(el("h2", this._t("choose_a_household_setting")));
-      controls.append(this._controls(groups));
+      controls.append(this._controls(groups, compact));
+      if (!compact) this._groupNavigation(groups, nav, mobile);
       if (!compact) {
         controls.append(el("p", this._t("each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri"), "ha-plus-muted"));
         if (this._hass.user?.is_admin) {
-          controls.append(this._newGroup(), button(this._t("add_mode"), () => navigate(this, integrationUrl(DOMAIN, true))));
+          controls.append(this._newGroup());
         }
       }
       main.append(controls);
-      if (!compact) main.append(el("h2", this._t("your_groups")));
       const grid = el("section", void 0, "grid ha-plus-card-grid");
-      for (const group of groups) grid.append(this._groupCard(group));
+      for (const group of groups) {
+        if (compact || group.key === this._selection.group) grid.append(this._groupCard(group));
+      }
       main.append(grid);
       const errors = Object.entries(this._data.errors);
       if (errors.length) {
@@ -1280,7 +1417,7 @@
         }
       }
       this.shadowRoot.append(root);
-      if (focused) focusControl(this.shadowRoot.querySelector(`[data-control="${focused}"]`));
+      if (focused) focusControl([...this.shadowRoot.querySelectorAll("[data-control]")].find((control) => control.dataset.control === focused));
     }
   };
   var ModesPlusPanel = class extends ModesView {
