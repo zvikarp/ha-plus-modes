@@ -16,7 +16,11 @@ window.customIcons["modes-plus"] = {
 const DURATIONS = [[0, "until_cleared"], [30, "30_minutes"], [60, "1_hour"], [120, "2_hours"], [480, "8_hours"]];
 
 
-const panelStyles = appStyles + collectionLayoutStyles + `
+const sectionStyles = `
+  hr { border: 0; border-block-start: 1px solid var(--divider-color, #e0e0e0); margin-block: 20px; }
+  .grid { display: block; }
+`;
+const panelStyles = appStyles + collectionLayoutStyles + sectionStyles + `
   .ha-plus-collection-content .ha-plus-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -184,7 +188,7 @@ class ModesView extends HTMLElement {
   }
   _groupCard(group) {
     const active = group.members.find(mode => mode.active);
-    const card = el("ha-card", undefined, `group ha-plus-group ha-plus-padded-card${active ? " active" : ""}`);
+    const card = el("div", undefined, `group ha-plus-group${active ? " active" : ""}`);
     const row = el("div", undefined, "ha-plus-row");
     row.append(icon(active?.icon || "mdi:layers-outline"), el("h3", group.name));
     card.append(row, el("p", active?.name || this._t("normal_behavior"), "group-state ha-plus-value"));
@@ -243,7 +247,6 @@ class ModesView extends HTMLElement {
     const label = this._t("your_groups");
     nav.setAttribute("aria-label", label);
     const items = el("div", undefined, "ha-plus-collection-items");
-    items.append(el("h2", label));
     const picker = el("select");
     picker.id = "group-navigation";
     picker.dataset.control = "group";
@@ -280,8 +283,8 @@ class ModesView extends HTMLElement {
   _render() {
     const focused = this.shadowRoot.activeElement?.dataset.control;
     const compact = this.localName === "modes-plus-card";
-    this.shadowRoot.replaceChildren(el("style", compact ? appStyles : panelStyles));
-    const root = el(compact ? "ha-card" : "div", undefined, compact ? "ha-plus-compact" : "");
+    this.shadowRoot.replaceChildren(el("style", compact ? appStyles + sectionStyles : panelStyles));
+    const root = el("div", undefined, compact ? "ha-plus-compact" : "");
     if (!compact) {
       root.append(panelHeader("HA+ Modes", { hass: this._hass, narrow: this.narrow,
         domain: DOMAIN, iconUrl: "/modes_plus/icon.png",
@@ -322,7 +325,7 @@ class ModesView extends HTMLElement {
     const modes = [...this._data.modes].sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
     const groups = this._groups(modes);
     this._currentGroups = groups;
-    const controls = compact ? el("section") : el("ha-card", undefined, "ha-plus-padded-card");
+    const controls = el("section");
     if (!compact) controls.append(el("h2", this._t("choose_a_household_setting")));
     controls.append(this._controls(groups, compact));
     if (!compact) this._groupNavigation(groups, nav, mobile);
@@ -335,9 +338,12 @@ class ModesView extends HTMLElement {
     main.append(controls);
     const grid = el("section", undefined, "grid ha-plus-card-grid");
     for (const group of groups) {
-      if (compact || group.key === this._selection.group) grid.append(this._groupCard(group));
+      if (compact || group.key === this._selection.group) {
+        if (grid.childElementCount) grid.append(el("hr"));
+        grid.append(this._groupCard(group));
+      }
     }
-    main.append(grid);
+    if (grid.childElementCount) main.append(el("hr"), grid);
     const errors = Object.entries(this._data.errors);
     if (errors.length) {
       const box = el("div", undefined, "notice error");
@@ -347,10 +353,10 @@ class ModesView extends HTMLElement {
       const link = el("a", this._t("view_details"));
       link.href = "/ha-plus-modes";
       box.append(link, button(this._t("retry_device_actions"), () => this._action("retry", {}), this._busy));
-      main.append(box);
+      main.append(el("hr"), box);
     }
     if (!compact) {
-      const explain = el("ha-card", undefined, "ha-plus-padded-card");
+      const explain = el("section");
       explain.append(el("h2", this._t("effective_settings")));
       for (const [key, item] of Object.entries(this._data.effects)) {
         const owner = this._data.modes.find(mode => mode.id === item.mode_id);
@@ -361,15 +367,15 @@ class ModesView extends HTMLElement {
         explain.append(el("div", `${key} → ${item.value} · ${owner?.group ? owner.group + " / " : ""}${owner?.name}`, "ha-plus-detail-row"));
       }
       if (!Object.keys(this._data.effects).length && !Object.keys(this._data.values).length) explain.append(el("p", this._t("no_settings_are_currently_controlled_by_modes"), "ha-plus-muted"));
-      main.append(explain);
+      main.append(el("hr"), explain);
       const history = el("details");
       history.append(el("summary", this._t("recent_changes")));
       for (const item of this._data.history) history.append(el("p", `${item.mode} ${item.active ? "selected" : "cleared"} · ${formatDateTime(this._hass, item.at)}`, "ha-plus-muted"));
-      main.append(history);
+      main.append(el("hr"), history);
       if (this._hass.user?.is_admin) {
         const link = el("a", this._t("add_or_configure_modes_in_devices_services"));
         link.href = "/config/integrations/integration/modes_plus";
-        main.append(link);
+        main.append(el("hr"), link);
       }
     }
     this.shadowRoot.append(root);

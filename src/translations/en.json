@@ -25,7 +25,7 @@
   "loading_modes": "Loading modes…",
   "choose_a_household_setting": "Choose a household setting",
   "each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri": "Each group has one selected mode. Different groups can stay active together; higher priorities override conflicting settings. Choose None to clear a group.",
-  "your_groups": "Your groups",
+  "your_groups": "Groups",
   "some_device_actions_need_attention": "Some device actions need attention.",
   "view_details": "View details",
   "retry_device_actions": "Retry device actions",

@@ -59,8 +59,8 @@ function apply(panel) {
 
 test("select group, mode, duration; apply one request with no separate toggles", async () => {
   const { panel, calls } = await setup(snapshot());
-  assert.match(text(panel.shadowRoot), /Your groups/);
-  assert.equal(panel.shadowRoot.querySelector("label[for=group-navigation]").textContent, "Your groups");
+  assert.match(text(panel.shadowRoot), /Groups/);
+  assert.equal(panel.shadowRoot.querySelector("label[for=group-navigation]").textContent, "Groups");
   assert.equal(panel.shadowRoot.querySelector('[role="switch"]'), null);
   choose(panel, "group", "Safety");
   choose(panel, "mode", "Missile Alert");
@@ -195,7 +195,7 @@ test("panel uses shared collection styles and compact card uses the shared app s
     assert.equal([...view.shadowRoot.children].filter(node => node.localName === "style").length, 1);
     const css = view.shadowRoot.querySelector("style").textContent;
     if (view === panel) assert.ok(css.startsWith(appStyles + collectionLayoutStyles));
-    else assert.equal(css, appStyles);
+    else assert.ok(css.startsWith(appStyles));
     assert.equal(view.shadowRoot.querySelector("[style]"), null);
     assert.ok(view.shadowRoot.querySelector(".ha-plus-form-grid"));
     assert.ok(view.shadowRoot.querySelector(".ha-plus-card-grid"));
