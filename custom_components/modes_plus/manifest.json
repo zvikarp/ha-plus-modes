@@ -1,7 +1,7 @@
 {
   "domain": "modes_plus",
   "name": "HA+ Modes",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "codeowners": [
     "@zvikarp"
   ],
