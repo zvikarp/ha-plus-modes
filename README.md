@@ -164,3 +164,22 @@ Use each device’s Active switch in automations and History. The Status sensor�
 Enable Follow Jewish Calendar on the mode’s configuration form. This uses the default Jewish Calendar upcoming candle lighting and upcoming Havdalah sensor IDs, including holiday intervals. The window starts 30 minutes early and ends 30 minutes late. The last valid window survives restarts and sensor rollover. A different selected mode in the same exclusive group takes precedence until cleared.
 
 Turning a scheduled mode on or off manually overrides the calendar until you choose Resume automatic or call modes_plus.resume with mode_id. Use the full card’s local date and time for a timed override, or pass a duration in minutes to modes_plus.activate or modes_plus.deactivate. The Active switch exposes control, next_on, next_off and next_toggle (manual expiry while overridden).
+
+### Timing, conflicts and templates (0.4)
+
+Each device has Active, Status, Control source, Next activation, Next deactivation and Remaining time. The timestamp sensors report the next known switch edges after applying calendar windows, timed overrides and exclusive groups. Remaining time counts minutes to the next on/off edge. Unknown means there is no confirmed time. An override can expire without a power change. Individual device settings remain attributes.
+
+Open a mode’s details in HA+ Modes for its schedule, winning settings, sensor history and recent changes. An explicit selection in a group takes precedence over the calendar until cleared or expired. For simultaneous calendar candidates the highest priority wins, then stable mode ID. Independent modes remain active together and resolve each device and value separately.
+
+Choose Add mode to open the template library. Presets suggest a name, icon, priority and, for Home/Away/Vacation, a shared Presence group. Shabbat enables scheduling when the default Jewish Calendar entities are present. Other templates, including Chag, start as manual switches. Choose devices and automation triggers for your home.
+
+In Add card, search for HA+ and use the visual editor. Select mode switches, or leave the list empty for all modes. The selector always shows the entire selected group.
+
+| Card type | Use |
+| --- | --- |
+| custom:modes-plus-chip | Switch or display modes with optional countdown |
+| custom:modes-plus-selector | Choose or clear the active group member |
+| custom:modes-plus-detail | Inspect a mode, its effects, schedule and sensors |
+| custom:modes-plus-active | Show only running modes |
+| custom:modes-plus-upcoming | Show the next known transitions and override expiries |
+| custom:modes-plus-history | Native recorder graph, default 168 hours |

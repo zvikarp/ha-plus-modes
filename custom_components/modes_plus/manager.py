@@ -36,6 +36,7 @@ class ModeManager:
         self.state["overrides"] = {}
         self.interval = None
         self.recorded = {}
+        self.forecast = {}
 
     async def load(self):
         self.groups = await async_get_groups(self.hass)
@@ -167,7 +168,9 @@ class ModeManager:
                         self.state["overrides"].pop(other, None)
             now = dt_util.utcnow()
             self.state["active"][mode_id] = {
-                "since": now.isoformat(),
+                "since": self.state["active"]
+                .get(mode_id, {})
+                .get("since", now.isoformat()),
                 "until": (now + timedelta(minutes=duration)).isoformat()
                 if duration
                 else None,
@@ -183,42 +186,65 @@ class ModeManager:
 
     def _expire(self):
         now = dt_util.utcnow()
-        for key, active in list(self.state["active"].items()):
-            if active["until"] and dt_util.parse_datetime(active["until"]) <= now:
-                self.state["active"].pop(key)
+        if any(m.get("shabbat_schedule") for m in self.modes.values()):
+            self.interval = window(self.hass, self.interval, now)
+            if self.interval:
+                self.state["interval"] = [d.isoformat() for d in self.interval]
+        else:
+            self.interval = None
+            self.state.pop("interval", None)
+        self._advance(self.state["active"], self.state["overrides"], now)
+        # Replay the same rules on copies. A return to auto need not toggle power.
+        active = self.state["active"].copy()
+        overrides = self.state["overrides"].copy()
+        self.forecast = {key: {} for key in self.modes}
+        for when in sorted(set(self._deadlines(now))):
+            before = set(active)
+            self._advance(active, overrides, when)
+            for key in before ^ active.keys():
+                field = "next_activation" if key in active else "next_deactivation"
+                self.forecast[key].setdefault(field, when.isoformat())
 
-        scheduled = [k for k, m in self.modes.items() if m.get("shabbat_schedule")]
-        if not scheduled:
+    def _advance(self, active, overrides, now):
+        """Apply elapsed deadlines and let explicit group choices outrank calendar."""
+        for entries in (active, overrides):
+            for key, item in list(entries.items()):
+                if item["until"] and dt_util.parse_datetime(item["until"]) <= now:
+                    entries.pop(key)
+        if not self.interval:
             return
-        self.interval = window(self.hass, self.interval, now)
-        if self.interval:
-            self.state["interval"] = [d.isoformat() for d in self.interval]
-        for key in scheduled:
-            override = self.state["overrides"].get(key)
-            if override:
-                if (
-                    not override["until"]
-                    or dt_util.parse_datetime(override["until"]) > now
-                ):
-                    continue
-                self.state["overrides"].pop(key)
-            if not self.interval:
+        start, end = self.interval
+        occupied = {
+            self.modes[key]["group"]
+            for key, item in active.items()
+            if item.get("source") != "calendar"
+        }
+        for key in sorted(
+            self.modes, key=lambda k: (self.modes[k]["priority"], k), reverse=True
+        ):
+            mode = self.modes[key]
+            if not mode.get("shabbat_schedule") or key in overrides:
                 continue
-            start, end = self.interval
-            active = self.state["active"]
-            if not start <= now < end:
+            group = mode["group"]
+            if not start <= now < end or (group and group in occupied):
                 active.pop(key, None)
                 continue
-            group = self.modes[key]["group"]
-            if group and any(
-                k != key and self.modes[k]["group"] == group for k in active
-            ):
-                continue
+            occupied.add(group)
             active[key] = {
                 "since": active.get(key, {}).get("since", now.isoformat()),
                 "source": "calendar",
                 "until": end.isoformat(),
             }
+
+    def timing(self, key):
+        running = self.state["active"].get(key)
+        if key in self.state["overrides"]:
+            control = "manual"
+        elif self.modes[key].get("shabbat_schedule"):
+            control = "calendar"
+        else:
+            control = running["source"] if running else "idle"
+        return {"control_source": control, **self.forecast.get(key, {})}
 
     def schedule(self, key):
         if not self.modes[key].get("shabbat_schedule"):
@@ -233,21 +259,18 @@ class ModeManager:
             "next_off": dates[-1] if dates else None,
         }
 
+    def _deadlines(self, now):
+        for entries in (self.state["active"], self.state["overrides"]):
+            for item in entries.values():
+                if item["until"]:
+                    yield dt_util.parse_datetime(item["until"])
+        yield from (d for d in self.interval or () if d > now)
+
     def _timer(self):
         if self.cancel_timer:
             self.cancel_timer()
             self.cancel_timer = None
-        deadlines = [
-            dt_util.parse_datetime(item["until"])
-            for item in self.state["active"].values()
-            if item["until"]
-        ]
-        deadlines.extend(
-            dt_util.parse_datetime(v["until"])
-            for v in self.state["overrides"].values()
-            if v["until"]
-        )
-        deadlines.extend(d for d in self.interval or () if d > dt_util.utcnow())
+        deadlines = list(self._deadlines(dt_util.utcnow()))
         if deadlines:
             self.cancel_timer = async_track_point_in_utc_time(
                 self.hass, self._on_timer, min(deadlines)
@@ -272,6 +295,7 @@ class ModeManager:
                     "id": key,
                     **mode,
                     **self.schedule(key),
+                    **self.timing(key),
                     "active": self.state["active"].get(key),
                 }
                 for key, mode in self.modes.items()
@@ -315,6 +339,7 @@ class ModeManager:
         current = {
             key: {
                 "mode": self.modes[key]["name"],
+                "source": self.state["active"][key].get("source"),
                 "values": {
                     k: v["value"] for k, v in values.items() if v["mode_id"] == key
                 },

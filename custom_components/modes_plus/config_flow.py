@@ -5,6 +5,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .calendar_window import CALENDAR
 from .const import DOMAIN
 from .groups import NEW_GROUP, async_get_groups
 from .model import validate
@@ -52,13 +53,16 @@ class ModeEditor:
     async def _basics(self, step_id, user_input, defaults):
         errors = {}
         groups = await async_get_groups(self.hass)
+        choices = set(groups.names)
+        if defaults.get("group"):
+            choices.add(defaults["group"])
         if user_input is not None:
             try:
                 self._definition = validate({**defaults, **user_input})
                 group = self._definition["group"]
                 if group == NEW_GROUP:
                     return await self.async_step_group()
-                if group and group not in groups.names:
+                if group and group not in choices:
                     raise ValueError("Select an existing group")
             except ValueError:
                 errors["base"] = "invalid_definition"
@@ -66,7 +70,7 @@ class ModeEditor:
                 return await self.async_step_settings()
         return self.async_show_form(
             step_id=step_id,
-            data_schema=basics(user_input or defaults, groups.names),
+            data_schema=basics(user_input or defaults, choices),
             errors=errors,
         )
 
@@ -184,11 +188,133 @@ class ModeEditor:
         )
 
 
+# Name, Material Design icon, priority, suggested exclusive group, setup hint.
+TEMPLATES = {
+    "custom": ("", "home-switch", 10, "", "Choose your own settings."),
+    "home": (
+        "Home",
+        "home",
+        10,
+        "Presence",
+        "Restore everyday lighting when someone arrives.",
+    ),
+    "away": (
+        "Away",
+        "home-export-outline",
+        20,
+        "Presence",
+        "Link this switch to your last-person-leaves automation.",
+    ),
+    "vacation": (
+        "Vacation",
+        "airplane",
+        30,
+        "Presence",
+        "Use for extended absences and occupancy simulation.",
+    ),
+    "sleep": (
+        "Sleep",
+        "weather-night",
+        40,
+        "",
+        "Choose bedroom lights and a low brightness.",
+    ),
+    "guests": (
+        "Guests",
+        "account-group",
+        30,
+        "",
+        "Keep guest areas lit and use the Active switch in privacy rules.",
+    ),
+    "movie": ("Movie", "movie-open", 35, "", "Dim the lights around the screen."),
+    "cleaning": (
+        "Cleaning",
+        "broom",
+        45,
+        "",
+        "Choose work lights and set full brightness.",
+    ),
+    "quiet": (
+        "Quiet",
+        "volume-off",
+        50,
+        "",
+        "Use Active as a condition in announcement automations.",
+    ),
+    "baby": (
+        "Baby sleeping",
+        "baby-face-outline",
+        60,
+        "",
+        "Choose nursery lights and suppress chimes in your automations.",
+    ),
+    "alert": (
+        "Alert",
+        "alert",
+        100,
+        "",
+        "Choose emergency lighting. Keep this independent so other modes resume.",
+    ),
+    "shabbat": (
+        "Shabbat",
+        "candelabra",
+        50,
+        "",
+        "Uses Jewish Calendar candle lighting and Havdalah with 30-minute buffers.",
+    ),
+    "chag": (
+        "Chag",
+        "calendar-star",
+        50,
+        "",
+        "Manual holiday mode. Connect a holiday automation to Active for specific festivals.",
+    ),
+}
+
+
 class ModesConfigFlow(ModeEditor, config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
-        return await self._basics("user", user_input, {})
+        if user_input is None:
+            return self.async_show_form(
+                step_id="user",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(
+                            "template", default="custom"
+                        ): selector.SelectSelector(
+                            selector.SelectSelectorConfig(
+                                options=[
+                                    {"value": key, "label": item[0] or "Blank mode"}
+                                    for key, item in TEMPLATES.items()
+                                ],
+                                mode=selector.SelectSelectorMode.DROPDOWN,
+                            )
+                        )
+                    }
+                ),
+            )
+        self._template = user_input["template"]
+        return await self.async_step_details()
+
+    async def async_step_details(self, user_input=None):
+        name, icon, priority, group, hint = TEMPLATES[self._template]
+        calendar = self._template == "shabbat"
+        if calendar and not all(self.hass.states.get(key) for key in CALENDAR):
+            hint += " Missing Jewish Calendar sensors. Set up Jewish Calendar first or leave the schedule off."
+            calendar = False
+        defaults = {
+            "name": name,
+            "icon": "mdi:" + icon,
+            "priority": priority,
+            "group": group,
+            "shabbat_schedule": calendar,
+        }
+        result = await self._basics("details", user_input, defaults)
+        if result.get("step_id") == "details":
+            result["description_placeholders"] = {"hint": hint}
+        return result
 
     async def async_step_finish(self, user_input=None):
         return self.async_create_entry(

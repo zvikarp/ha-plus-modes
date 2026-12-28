@@ -40,10 +40,33 @@ async def test_setup_entities_actions_options_and_unload(hass):
             for state in hass.states.async_all("switch")
             if state.attributes.get("mode_id") == mode.entry_id
         )
+        metrics = {
+            state.attributes["mode_metric"]: state.entity_id
+            for state in hass.states.async_all("sensor")
+            if state.attributes.get("mode_id") == mode.entry_id
+        }
+        assert set(metrics) == {
+            "status",
+            "control_source",
+            "next_activation",
+            "next_deactivation",
+            "remaining_time",
+        }
+        assert hass.states.get(metrics["remaining_time"]).state == "unknown"
+        await hass.services.async_call(
+            "modes_plus",
+            "activate",
+            {"mode_id": mode.entry_id, "duration": 60},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert hass.states.get(metrics["remaining_time"]).state == "60"
+        assert hass.states.get(metrics["control_source"]).state == "automation"
+        assert hass.states.get(metrics["next_deactivation"]).state != "unknown"
         sensor = next(
             state
             for state in hass.states.async_all("sensor")
-            if state.attributes.get("mode_id") == mode.entry_id
+            if state.entity_id == metrics["status"]
         )
         await hass.services.async_call(
             "switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True

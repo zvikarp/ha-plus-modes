@@ -370,3 +370,27 @@ async def test_history_group_replacement_and_no_duplicate(manager):
         (item["mode"], item["active"]) for item in manager.state["history"]
     ) == [("away", True), ("home", False), ("home", True)]
     manager.close()
+
+
+async def test_forecast_respects_overrides_and_group_blockers(hass, manager, freezer):
+    from custom_components.modes_plus.calendar_window import CALENDAR
+
+    freezer.move_to("2027-01-01 14:00:00+00:00")
+    add(manager, "rest", shabbat_schedule=True, group="Calendar")
+    add(manager, "chag", group="Calendar")
+    hass.states.async_set(CALENDAR[0], "2027-01-01T14:31:00+00:00")
+    hass.states.async_set(CALENDAR[1], "2027-01-02T15:30:00+00:00")
+    await manager.start()
+    await manager.change("rest", True, 10)
+    assert manager.timing("rest") == {
+        "control_source": "manual",
+        "next_deactivation": "2027-01-02T16:00:00+00:00",
+    }
+    await manager.change("rest", False)
+    assert manager.timing("rest") == {"control_source": "manual"}
+    await manager.change("rest", None)
+    await manager.change("chag", True, 20)
+    assert manager.timing("rest")["next_activation"] == "2027-01-01T14:20:00+00:00"
+    assert manager.timing("chag")["next_deactivation"] == "2027-01-01T14:20:00+00:00"
+    assert "rest" not in manager.state["active"]
+    manager.close()

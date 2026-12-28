@@ -242,3 +242,46 @@ test("dashboard chips toggle individual modes and support read-only display", as
   assert.equal(card.shadowRoot.querySelectorAll("button").length,0);
   assert.equal(card.shadowRoot.querySelectorAll(".chip").length,4);
 });
+
+test("six cards, native editor, selector, history and winning values", async () => {
+  const data=snapshot();
+  data.modes[0].next_deactivation="2032-01-01T16:00:00Z";
+  data.modes[0].values={volume:50};
+  data.values={volume:{mode_id:"alert",value:10}};
+  data.modes[3].active=data.modes[0].active;
+  const {window,hass,calls}=await setup(data);
+  window.loadCardHelpers=async()=>({createCardElement(config){
+    const node=window.document.createElement("div");
+    node.textContent=config.type+" "+config.entities.join(",");
+    return node;
+  }});
+  for (const m of data.modes) {
+    const entity_id="switch."+m.id;
+    hass.states[entity_id]={entity_id,attributes:{mode_id:m.id}};
+  }
+  const create=async (type,entities=[])=>{
+    const card=window.document.createElement("modes-plus-"+type);
+    const config={type:"custom:"+card.localName,entities,countdown:true};
+    card.setConfig(config);
+    window.document.body.append(card);
+    card.hass=hass;
+    await tick();
+    const editor=card.constructor.getConfigElement();
+    editor.setConfig(config);
+    editor.hass=hass;
+    assert.ok(editor.querySelector("ha-form").schema.some(item=>item.name==="entities"));
+    return card.shadowRoot;
+  };
+  const chip=await create("chip",["switch.shabbat"]);
+  assert.equal(chip.querySelectorAll(".chip").length,1);
+  assert.ok(chip.querySelector("[data-deadline]"));
+  const selector=await create("selector",["switch.home"]);
+  [...selector.querySelectorAll("button")].find(b=>b.textContent==="Away").click();
+  await tick();
+  assert.equal(calls[0][2].mode_id,"away");
+  assert.equal(calls[0][2].group,"Presence");
+  assert.match(text(await create("upcoming")),/Shabbat · Off/);
+  assert.doesNotMatch(text(await create("active")),/Away/);
+  assert.match(text(await create("detail",["switch.shabbat"])),/Missile Alert supplies 10/);
+  assert.match(text(await create("history")),/history-graph switch.shabbat/);
+});

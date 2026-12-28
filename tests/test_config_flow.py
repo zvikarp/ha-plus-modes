@@ -13,6 +13,9 @@ async def test_create_mode_with_native_device_picker(hass):
             "modes_plus", context={"source": config_entries.SOURCE_USER}
         )
         result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"template": "custom"}
+        )
+        result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"name": "Night", "priority": 10, "group": ""}
         )
         assert result["type"] is FlowResultType.MENU
@@ -106,6 +109,9 @@ async def test_create_group_then_reuse_dropdown_choice(hass):
             "modes_plus", context={"source": config_entries.SOURCE_USER}
         )
         result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"template": "custom"}
+        )
+        result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"name": "Home", "priority": 10, "group": NEW_GROUP}
         )
         assert result["step_id"] == "group"
@@ -118,6 +124,9 @@ async def test_create_group_then_reuse_dropdown_choice(hass):
         assert result["data"]["group"] == "Presence"
         second = await hass.config_entries.flow.async_init(
             "modes_plus", context={"source": config_entries.SOURCE_USER}
+        )
+        second = await hass.config_entries.flow.async_configure(
+            second["flow_id"], {"template": "custom"}
         )
         group_selector = next(
             value
@@ -134,3 +143,25 @@ async def test_create_group_then_reuse_dropdown_choice(hass):
             second["flow_id"], {"next_step_id": "finish"}
         )
         assert second["data"]["group"] == "Presence"
+
+
+async def test_template_presets_and_calendar_dependency(hass):
+    from custom_components.modes_plus.calendar_window import CALENDAR
+    from custom_components.modes_plus.config_flow import TEMPLATES
+
+    for template in [*TEMPLATES, "shabbat"]:
+        flow = await hass.config_entries.flow.async_init(
+            "modes_plus", context={"source": "user"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"template": template}
+        )
+        defaults = {key.schema: key.default() for key in result["data_schema"].schema}
+        assert defaults["name"] == TEMPLATES[template][0]
+        assert defaults["shabbat_schedule"] == bool(
+            template == "shabbat" and hass.states.get(CALENDAR[0])
+        )
+        if template == "shabbat":
+            for key in CALENDAR:
+                hass.states.async_set(key, "2027-01-01T16:00:00+00:00")
+        hass.config_entries.flow.async_abort(flow["flow_id"])

@@ -1,64 +1,4 @@
 (() => {
-  // src/translations/en.json
-  var en_default = {
-    manage: "Configure modes and devices",
-    history: "State and history",
-    manual: "Manual \xB7 resume to follow calendar",
-    automatic: "Automatic",
-    next_toggle: "Return to automatic",
-    next_on: "Scheduled on",
-    next_off: "Scheduled off",
-    waiting_calendar: "Waiting for Jewish Calendar dates",
-    activate: "Keep on",
-    deactivate: "Keep off",
-    override_until: "Override until (local time)",
-    resume: "Resume automatic",
-    until_cleared: "Until cleared",
-    unable_to_load_modes: "Unable to load modes.",
-    the_action_failed_try_again: "The action failed. Try again.",
-    create_a_mode_in_devices_services_to_get_started: "Create a mode in Devices & services to get started.",
-    group: "Group",
-    mode: "Mode",
-    none_normal_behavior: "None \xB7 normal behavior",
-    duration: "Duration",
-    apply: "Apply",
-    priority: "{value1} \xB7 priority {value2}",
-    no_managed_settings_use_this_mode_as_an_automation_condition: "No managed settings. Use this mode as an automation condition.",
-    normal_behavior: "Normal behavior",
-    started: "Started {value1} \xB7 {value2}",
-    ends: "Ends {value1}",
-    effective_overridden: "{value1} effective \xB7 {value2} overridden",
-    no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services: "No modes yet. Choose this group when adding a mode in Devices & services.",
-    create_group: "Create group",
-    group_name: "Group name",
-    refresh_modes: "Refresh modes",
-    add_mode: "Add mode",
-    integration_settings: "Integration settings",
-    home_modes: "Home modes",
-    "common.retry": "Retry",
-    loading_modes: "Loading modes\u2026",
-    choose_a_household_setting: "Choose a household setting",
-    each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri: "Each group has one selected mode. Different groups can stay active together; higher priorities override conflicting settings. Choose None to clear a group.",
-    your_groups: "Groups",
-    some_device_actions_need_attention: "Some device actions need attention.",
-    view_details: "View details",
-    retry_device_actions: "Retry device actions",
-    effective_settings: "Effective settings",
-    no_settings_are_currently_controlled_by_modes: "No settings are currently controlled by modes.",
-    recent_changes: "Recent changes",
-    add_or_configure_modes_in_devices_services: "Add or configure modes in Devices & services",
-    groups_household_settings_and_temporary_overrides: "Groups, household settings, and temporary overrides",
-    changes_applied: "Changes applied",
-    "30_minutes": "30 minutes",
-    "1_hour": "1 hour",
-    "2_hours": "2 hours",
-    "8_hours": "8 hours",
-    brightness: " \xB7 brightness {value}%",
-    overridden_by: " \xB7 overridden by {name}",
-    active: "active",
-    inactive: "inactive"
-  };
-
   // node_modules/@ha-plus/ui/src/dom.js
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -640,7 +580,7 @@
   }
 
   // node_modules/@ha-plus/ui/src/translations/en.json
-  var en_default2 = {
+  var en_default = {
     save: "Save",
     cancel: "Cancel",
     close: "Close",
@@ -680,7 +620,7 @@
     const shortKey = key.replace(/^common\./, "");
     const nativeKey = nativeKeys[shortKey];
     const native = nativeKey && hass?.localize?.(nativeKey);
-    const message = native && native !== nativeKey ? native : messages[key] || en_default2[shortKey] || key;
+    const message = native && native !== nativeKey ? native : messages[key] || en_default[shortKey] || key;
     return String(message).replace(/\{([\w]+)\}/g, (match, name) => {
       if (!Object.hasOwn(values, name)) return match;
       return typeof values[name] === "number" ? formatNumber(hass, values[name]) : String(values[name]);
@@ -815,7 +755,7 @@
           }
           const dashboard = Object.values(resolver?.routerOptions?.routes || {}).find((route) => route.tag === "ha-panel-lovelace");
           if (!dashboard?.load) {
-            throw new Error(localize(host._hass, en_default2, "dashboard_load_failed"));
+            throw new Error(localize(host._hass, en_default, "dashboard_load_failed"));
           }
           await dashboard.load();
         }
@@ -828,7 +768,7 @@
           await Promise.race([
             customElements.whenDefined("hui-todo-list-card"),
             new Promise((_, reject) => {
-              loadingTimeout = setTimeout(() => reject(new Error(localize(host._hass, en_default2, "controls_load_failed"))), 15e3);
+              loadingTimeout = setTimeout(() => reject(new Error(localize(host._hass, en_default, "controls_load_failed"))), 15e3);
             })
           ]);
         } finally {
@@ -836,7 +776,7 @@
         }
         for (const name of required) {
           if (!customElements.get(name)) {
-            throw new Error(localize(host._hass, en_default2, "component_load_failed", { component: name }));
+            throw new Error(localize(host._hass, en_default, "component_load_failed", { component: name }));
           }
         }
       })().catch((error) => {
@@ -1029,8 +969,124 @@
     return node;
   }
 
+  // src/cards.js
+  var cards = {
+    "modes-plus-chip": ["Mode chip", "Toggle a mode or display its state and countdown."],
+    "modes-plus-selector": ["Mode selector", "Switch between modes in an exclusive group."],
+    "modes-plus-detail": ["Mode details", "Show control source, schedule, overrides and effects."],
+    "modes-plus-active": ["Active modes", "See which modes are on right now."],
+    "modes-plus-upcoming": ["Upcoming changes", "See known activations and deactivations in order."],
+    "modes-plus-history": ["Mode history", "Track mode switches using Home Assistant history."]
+  };
+  function modeSwitches(hass) {
+    return Object.values(hass.states).filter((state) => state.entity_id?.startsWith("switch.") && state.attributes.mode_id);
+  }
+  function countdown(date) {
+    const min = Math.max(0, Math.ceil((Date.parse(date) - Date.now()) / 6e4));
+    return [min >= 1440 && Math.floor(min / 1440) + "d", min >= 60 && Math.floor(min / 60) % 24 + "h", min % 60 + "m"].filter(Boolean).join(" ");
+  }
+  var ModeCardEditor = class extends HTMLElement {
+    setConfig(config) {
+      this.config = config;
+      this.draw();
+    }
+    set hass(hass) {
+      this._hass = hass;
+      if (this.form) this.form.hass = hass;
+      else this.draw();
+    }
+    draw() {
+      if (!this.config || !this._hass) return;
+      const kind = this.config.type?.replace("custom:", "");
+      const switches = modeSwitches(this._hass);
+      const schema = [{ name: "title", selector: { text: {} } }];
+      const legacy = kind === "modes-plus-card";
+      if (legacy) {
+        schema.push({ name: "modes", selector: { select: { multiple: true, options: switches.map((s) => ({ value: s.attributes.mode_id, label: s.attributes.friendly_name || s.entity_id })) } } });
+        schema.push({ name: "chips_only", selector: { boolean: {} } });
+      } else {
+        schema.push({ name: "entities", selector: { entity: { multiple: true, include_entities: switches.map((s) => s.entity_id), domain: "switch" } } });
+      }
+      if (kind === "modes-plus-history") schema.push({ name: "hours_to_show", selector: { number: { min: 1, max: 744, mode: "box" } } });
+      if (legacy || ["modes-plus-chip", "modes-plus-active", "modes-plus-selector"].includes(kind)) schema.push({ name: "read_only", selector: { boolean: {} } });
+      if (["modes-plus-chip", "modes-plus-active"].includes(kind)) schema.push({ name: "countdown", selector: { boolean: {} } });
+      const form = this.form ||= el("ha-form");
+      form.hass = this._hass;
+      form.schema = schema;
+      form.data = this.config;
+      form.computeLabel = (field) => ({ entities: "Mode switches (empty shows all)", modes: "Modes", title: "Title", hours_to_show: "Hours to show", read_only: "Display only", chips_only: "Chips only", countdown: "Show countdown" })[field.name];
+      if (!form.parentNode) {
+        form.addEventListener("value-changed", (e) => {
+          this.config = { ...this.config, ...e.detail.value };
+          this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this.config }, bubbles: true, composed: true }));
+        });
+        this.replaceChildren(form);
+      }
+    }
+  };
+
+  // src/translations/en.json
+  var en_default2 = {
+    manage: "Configure modes and devices",
+    history: "State and history",
+    manual: "Manual \xB7 resume to follow calendar",
+    automatic: "Automatic",
+    next_toggle: "Return to automatic",
+    next_on: "Scheduled on",
+    next_off: "Scheduled off",
+    waiting_calendar: "Waiting for Jewish Calendar dates",
+    activate: "Keep on",
+    deactivate: "Keep off",
+    override_until: "Override until (local time)",
+    resume: "Resume automatic",
+    until_cleared: "Until cleared",
+    unable_to_load_modes: "Unable to load modes.",
+    the_action_failed_try_again: "The action failed. Try again.",
+    create_a_mode_in_devices_services_to_get_started: "Create a mode in Devices & services to get started.",
+    group: "Group",
+    mode: "Mode",
+    none_normal_behavior: "None \xB7 normal behavior",
+    duration: "Duration",
+    apply: "Apply",
+    priority: "{value1} \xB7 priority {value2}",
+    no_managed_settings_use_this_mode_as_an_automation_condition: "No managed settings. Use this mode as an automation condition.",
+    normal_behavior: "Normal behavior",
+    started: "Started {value1} \xB7 {value2}",
+    ends: "Ends {value1}",
+    effective_overridden: "{value1} effective \xB7 {value2} overridden",
+    no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services: "No modes yet. Choose this group when adding a mode in Devices & services.",
+    create_group: "Create group",
+    group_name: "Group name",
+    refresh_modes: "Refresh modes",
+    add_mode: "Add mode",
+    integration_settings: "Integration settings",
+    home_modes: "Home modes",
+    "common.retry": "Retry",
+    loading_modes: "Loading modes\u2026",
+    choose_a_household_setting: "Choose a household setting",
+    each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri: "Each group has one selected mode. Different groups can stay active together; higher priorities override conflicting settings. Choose None to clear a group.",
+    your_groups: "Groups",
+    some_device_actions_need_attention: "Some device actions need attention.",
+    view_details: "View details",
+    retry_device_actions: "Retry device actions",
+    effective_settings: "Effective settings",
+    no_settings_are_currently_controlled_by_modes: "No settings are currently controlled by modes.",
+    recent_changes: "Recent changes",
+    add_or_configure_modes_in_devices_services: "Add or configure modes in Devices & services",
+    groups_household_settings_and_temporary_overrides: "Groups, household settings, and temporary overrides",
+    changes_applied: "Changes applied",
+    "30_minutes": "30 minutes",
+    "1_hour": "1 hour",
+    "2_hours": "2 hours",
+    "8_hours": "8 hours",
+    brightness: " \xB7 brightness {value}%",
+    overridden_by: " \xB7 overridden by {name}",
+    active: "active",
+    inactive: "inactive"
+  };
+
   // src/modes-plus.js
-  var t = (key, values) => localize(haContext(), en_default, key, values);
+  var t = (key, values) => localize(haContext(), en_default2, key, values);
   var DOMAIN = "modes_plus";
   var LOGO_PATH = "M486.311003,109.999628L486.311003,401.999167C486.311003,448.360304 448.671798,485.999328 402.310872,485.999328L110.310822,485.999328C63.949897,485.999328 26.310691,448.360304 26.310691,401.999167L26.310691,385.540691L257.810744,385.540691C329.306921,385.540691 387.352601,327.495493 387.352601,255.999398C387.352601,184.503302 329.306921,126.458104 257.810744,126.458104L26.310691,126.458104L26.310691,109.999628C26.310691,63.638491 63.949897,25.999467 110.310822,25.999467L402.310872,25.999467C448.671798,25.999467 486.311003,63.638491 486.311003,109.999628ZM360.269124,255.999398C360.269124,312.547517 314.359153,358.457719 257.810744,358.457719L26.310691,358.457719L26.310691,153.541076L257.810744,153.541076C314.359153,153.541076 360.269124,199.451278 360.269124,255.999398ZM164.561139,255.999398C164.561139,306.637712 205.672754,347.749342 256.310847,347.749342C306.948940,347.749342 348.060555,306.637712 348.060555,255.999398C348.060555,205.361083 306.948940,164.249453 256.310847,164.249453C205.672754,164.249453 164.561139,205.361083 164.561139,255.999398ZM270.409264,185.999715C270.409264,205.506160 273.438428,214.011755 286.672051,227.245167C293.807392,234.380545 299.716417,238.371353 305.659787,240.487868C310.869839,242.343239 316.692103,243.038403 326.311007,243.038403C345.108664,243.038403 345.108664,268.960973 326.311007,268.960973C316.670671,268.960973 310.856091,269.653718 305.654329,271.506293C299.720746,273.619503 293.817117,277.609258 286.671829,284.754431C273.452860,297.972850 270.409264,306.519798 270.409264,325.999661C270.409264,343.281375 242.212779,343.281375 242.212779,325.999661C242.212779,306.493216 239.183615,297.987621 225.949991,284.754209C218.814650,277.618831 212.905626,273.628024 206.962255,271.511508C201.752204,269.656137 195.929940,268.960973 186.311036,268.960973C167.513379,268.960973 167.513379,243.038403 186.311036,243.038403C195.951372,243.038403 201.765952,242.345658 206.967713,240.493083C212.901296,238.379873 218.804926,234.390118 225.950214,227.244945C239.169183,214.026526 242.212779,205.479578 242.212779,185.999715C242.212779,168.718001 270.409264,168.718001 270.409264,185.999715Z";
   window.customIcons = window.customIcons || {};
@@ -1044,6 +1100,16 @@
   .chip.active { background: var(--primary-color); color: var(--text-primary-color, white); }
   .chip.active::after { content: "\u2713"; }
   input[type=datetime-local] { display:block; color: inherit; background:var(--card-background-color); padding:8px; border:1px solid var(--divider-color); border-radius:8px; font:inherit; }
+  .event,.segments { display:flex; align-items:center; gap:10px; padding-block:10px; }
+  .event div { flex:1; overflow-wrap:anywhere; }
+  .event + .event,.mode-page + .mode-page { border-top:1px solid var(--divider-color); }
+  .segments { flex-wrap:wrap; background:var(--secondary-background-color); padding:4px; border-radius:20px; gap:4px; }
+  .segments button { background:transparent; color:var(--primary-text-color); border:none; border-radius:18px; flex:1; min-height:44px; font:inherit; cursor:pointer; }
+  .segments button[aria-pressed=true] { background:var(--primary-color); color:var(--text-primary-color,white); font-weight:600; }
+  .mode-page section { margin-block:16px; }
+  .mode-page p { margin-block:8px; }
+  .mode-page details { padding-block:8px; }
+  [data-deadline] { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .grid { display: block; }
 `;
   var panelStyles = appStyles + collectionLayoutStyles + sectionStyles + `
@@ -1060,7 +1126,7 @@
 `;
   var ModesView = class extends HTMLElement {
     _t(key, values) {
-      return localize(this._hass, en_default, key, values);
+      return localize(this._hass, en_default2, key, values);
     }
     constructor() {
       super();
@@ -1089,12 +1155,16 @@
     set hass(value) {
       const previous = this._hass;
       this._hass = value;
+      if (this._graph) this._graph.hass = value;
+      if (previous && previous.states !== value.states) {
+        for (const node of this.shadowRoot.querySelectorAll("[data-deadline]")) node.textContent = countdown(node.dataset.deadline);
+      }
       applyPreferences(this, value);
       const menu = this.shadowRoot.querySelector("ha-menu-button");
       if (menu) menu.hass = value;
       if (value.connection && !this._nativeLoading && !this._nativeReady) this._loadNative();
       if (!this.isConnected) return;
-      const changed = !previous || Object.keys(value.states).some((key) => value.states[key].attributes.mode_id && value.states[key] !== previous.states[key]) || Object.keys(previous.states).some((key) => previous.states[key].attributes.mode_id && !value.states[key]);
+      const changed = !previous || Object.keys(value.states).some((key) => value.states[key].attributes.mode_id && value.states[key].attributes.mode_metric !== "remaining_time" && value.states[key] !== previous.states[key]) || Object.keys(previous.states).some((key) => previous.states[key].attributes.mode_id && !value.states[key]);
       if (changed || !this._data) this._refresh();
       else if (previous?.locale !== value.locale && !this._busy && !this.shadowRoot.activeElement) this._render();
     }
@@ -1218,6 +1288,9 @@
       );
       return form;
     }
+    _reason(mode, owner) {
+      return mode.priority === owner.priority ? "equal priority, stable mode ID breaks tie" : "priority " + owner.priority + " over " + mode.priority;
+    }
     _modeDetails(mode) {
       const detail = el("details");
       detail.append(el("summary", this._t("priority", { value1: mode.name, value2: mode.priority })));
@@ -1230,12 +1303,131 @@
         const row = el("p");
         row.append(button(name, () => showMoreInfo(this, key), !this._hass.states[key], "ha-plus-text-button"), el("span", ` \xB7 ${effect.state}`));
         if (effect.brightness != null) row.append(el("span", this._t("brightness", { value: Math.round(effect.brightness / 255 * 100) })));
-        if (mode.active && owner && owner.id !== mode.id) row.append(el("span", this._t("overridden_by", { name: owner.name })));
+        if (mode.active && owner && owner.id !== mode.id) row.append(el("span", this._t("overridden_by", { name: owner.name }) + " (" + this._reason(mode, owner) + ")"));
         detail.append(row);
       }
-      for (const [key, value] of Object.entries(mode.values)) detail.append(el("p", `${key}: ${value}`));
+      for (const [key, value] of Object.entries(mode.values)) {
+        const winner = this._data.values[key];
+        const owner = this._data.modes.find((m) => m.id === winner?.mode_id);
+        const reason = mode.active && owner && owner.id !== mode.id ? " \xB7 " + owner.name + " supplies " + winner.value + " (" + this._reason(mode, owner) + ")" : "";
+        detail.append(el("p", key + " = " + value + reason));
+      }
       if (!Object.keys(mode.effects).length && !Object.keys(mode.values).length) detail.append(el("p", this._t("no_managed_settings_use_this_mode_as_an_automation_condition"), "ha-plus-muted"));
       return detail;
+    }
+    _modePage(mode) {
+      const box = el("section", void 0, "mode-page");
+      const states = Object.values(this._hass.states).filter((s) => s.attributes.mode_id === mode.id);
+      const status = states.find((s) => s.attributes.mode_metric === "status");
+      const header = el("div", void 0, "ha-plus-row");
+      header.append(icon(mode.icon), el("h3", mode.name));
+      const state = status?.state || (mode.active ? "active" : "inactive");
+      box.append(header, el("p", [state.replaceAll("_", " "), mode.control_source, mode.group, "Priority " + mode.priority].filter(Boolean).join(" \xB7 "), "ha-plus-muted"));
+      if (mode.active) box.append(el("p", "Active since " + formatDateTime(this._hass, mode.active.since)));
+      const next = mode.active ? mode.next_deactivation : mode.next_activation;
+      if (next) {
+        const row = el("p", mode.active ? "Off in " : "On in ", "ha-plus-value");
+        row.append(this._clock(next));
+        box.append(row);
+      }
+      for (const [label, date] of [["Next activation", mode.next_activation], ["Next deactivation", mode.next_deactivation]]) {
+        if (date) box.append(el("p", label + " \xB7 " + formatDateTime(this._hass, date)));
+      }
+      if (!next) box.append(el("p", "No confirmed change", "ha-plus-muted"));
+      box.append(this._chips([mode]));
+      if (mode.shabbat_schedule) box.append(this._schedule(mode));
+      const blocker = mode.group && this._data.modes.find((other) => other.id !== mode.id && other.group === mode.group && other.active);
+      if (blocker) box.append(el("p", blocker.name + " holds this group. Selecting " + mode.name + " replaces it."));
+      box.append(el("h4", "Devices and values"));
+      const details = this._modeDetails(mode);
+      details.open = true;
+      box.append(details);
+      const history = el("details");
+      history.append(el("summary", "History and sensors"));
+      for (const s of states.filter((s2) => s2.attributes.mode_metric)) {
+        const value = s.attributes.device_class === "timestamp" && Number.isFinite(Date.parse(s.state)) ? formatDateTime(this._hass, s.state) : s.state + (s.attributes.unit_of_measurement ? " " + s.attributes.unit_of_measurement : "");
+        history.append(button(s.attributes.mode_metric.replaceAll("_", " ") + " \xB7 " + value, () => showMoreInfo(this, s.entity_id)));
+      }
+      for (const item of this._data.history.filter((i) => i.mode_id === mode.id).slice(0, 10)) {
+        history.append(el("p", [item.active ? "On" : "Off", formatDateTime(this._hass, item.at), item.active && item.source, ...Object.entries(item.values || {}).map(([k, v]) => k + " = " + v)].filter(Boolean).join(" \xB7 ")));
+      }
+      box.append(history);
+      return box;
+    }
+    _clock(date) {
+      const span = el("span", countdown(date));
+      span.dataset.deadline = date;
+      return span;
+    }
+    _selector(group) {
+      const section = el("section");
+      section.append(el("h3", group.name));
+      const row = el("div", void 0, "segments");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", group.name);
+      const selected = group.members.find((m) => m.active)?.id || "";
+      for (const mode of [{ id: "", name: "Off" }, ...group.members]) {
+        const choice = el("button", mode.name);
+        choice.type = "button";
+        choice.disabled = this._busy || !!this._config.read_only;
+        choice.setAttribute("aria-pressed", String(mode.id === selected));
+        choice.addEventListener("click", () => {
+          if (selected !== mode.id) this._action("select", { group: group.group, mode_id: mode.id, ...!group.group ? { standalone_mode_id: group.members[0].id } : {} });
+        });
+        row.append(choice);
+      }
+      section.append(row);
+      return section;
+    }
+    async _historyGraph(container, entities) {
+      try {
+        const helpers = await window.loadCardHelpers();
+        if (!container.isConnected) return;
+        const graph = helpers.createCardElement({ type: "history-graph", hours_to_show: this._config.hours_to_show || 168, entities });
+        graph.hass = this._hass;
+        this._graph = graph;
+        container.append(graph);
+      } catch {
+        const link = el("a", "Open Home Assistant history");
+        link.href = "/history?entity_id=" + encodeURIComponent(entities.join(","));
+        container.append(link);
+      }
+    }
+    _dashboard(main, all) {
+      const kind = this.localName;
+      const switches = modeSwitches(this._hass);
+      const selected = switches.filter((s) => !this._config.entities?.length || this._config.entities.includes(s.entity_id));
+      const modes = all.filter((m) => selected.some((s) => s.attributes.mode_id === m.id));
+      if (this._config.title) main.append(el("h2", this._config.title));
+      if (!modes.length) {
+        main.append(el("p", "No matching mode switches"));
+        return;
+      }
+      if (kind === "modes-plus-selector") {
+        for (const group of this._groups(all)) if (group.members.some((m) => modes.includes(m))) main.append(this._selector(group));
+      } else if (kind === "modes-plus-detail") {
+        for (const mode of modes) main.append(this._modePage(mode));
+      } else if (kind === "modes-plus-upcoming") {
+        const changes = [];
+        for (const m of modes) {
+          if (m.next_activation) changes.push([m.next_activation, m, "On"]);
+          if (m.next_deactivation) changes.push([m.next_deactivation, m, "Off"]);
+          if (m.control === "manual" && m.next_toggle) changes.push([m.next_toggle, m, "Resume calendar"]);
+        }
+        for (const [at, m, label] of changes.sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]))) {
+          const row = el("div", void 0, "event");
+          const copy = el("div");
+          copy.append(el("strong", m.name + " \xB7 " + label), el("div", formatDateTime(this._hass, at), "ha-plus-muted"));
+          row.append(icon(m.icon), copy, this._clock(at));
+          main.append(row);
+        }
+        if (!changes.length) main.append(el("p", "No upcoming changes"));
+      } else if (kind === "modes-plus-history") {
+        this._historyGraph(main, selected.map((s) => s.entity_id));
+      } else {
+        const visible = kind === "modes-plus-active" ? modes.filter((m) => m.active) : modes;
+        main.append(visible.length ? this._chips(visible) : el("p", "No active modes", "ha-plus-muted"));
+      }
     }
     _chips(modes) {
       const chips = el("div", void 0, "ha-plus-chips");
@@ -1243,6 +1435,8 @@
         const readOnly = this._config?.read_only;
         const chip = el(readOnly ? "span" : "button", void 0, `chip ha-plus-chip${mode.active ? " active" : ""}`);
         chip.append(icon(mode.icon || "mdi:home-switch"), el("span", mode.name));
+        const next = mode.active ? mode.next_deactivation : mode.next_activation;
+        if (this._config?.countdown && next) chip.append(this._clock(next));
         chip.setAttribute("aria-label", `${mode.name}: ${this._t(mode.active ? "active" : "inactive")}`);
         if (!readOnly) {
           chip.type = "button";
@@ -1298,7 +1492,12 @@
         if (mode.shabbat_schedule) card.append(this._schedule(mode));
       }
       if (!group.members.length) card.append(el("p", this._t("no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services"), "ha-plus-muted"));
-      for (const mode of group.members) card.append(this._modeDetails(mode));
+      for (const mode of group.members) {
+        card.append(button(mode.name + " details", () => {
+          this._detailId = mode.id;
+          this._render();
+        }));
+      }
       return card;
     }
     _newGroup() {
@@ -1379,7 +1578,7 @@
     }
     _render() {
       const focused = this.shadowRoot.activeElement?.dataset.control;
-      const compact = this.localName === "modes-plus-card";
+      const compact = this.localName !== "modes-plus-panel";
       this.shadowRoot.replaceChildren(el("style", compact ? appStyles + sectionStyles : panelStyles));
       const root = el("div", void 0, compact ? "ha-plus-compact" : "");
       if (!compact) {
@@ -1408,7 +1607,7 @@
       if (!compact) layout.append(nav);
       layout.append(body);
       root.append(layout);
-      if (compact && !this._config?.chips_only && !this._config?.read_only) main.append(el("h2", this._config?.title || this._t("home_modes")));
+      if (this.localName === "modes-plus-card" && !this._config?.chips_only && !this._config?.read_only) main.append(el("h2", this._config?.title || this._t("home_modes")));
       if (this._uiError) {
         const error = notice(this._uiError, "error");
         error.append(button(this._t("common.retry"), () => this._loadNative()));
@@ -1425,6 +1624,17 @@
         return;
       }
       const modes = [...this._data.modes].sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
+      const detail = modes.find((m) => m.id === this._detailId);
+      if (cards[this.localName] || detail) {
+        if (detail) {
+          main.append(button("\u2039 All modes", () => {
+            this._detailId = null;
+            this._render();
+          }), this._modePage(detail));
+        } else this._dashboard(main, modes);
+        this.shadowRoot.append(root);
+        return;
+      }
       if (compact && (this._config?.chips_only || this._config?.read_only)) {
         main.append(this._chips(modes.filter((mode) => !this._config.modes?.length || this._config.modes.includes(mode.id))));
         this.shadowRoot.append(root);
@@ -1494,11 +1704,16 @@
   var ModesPlusCard = class extends ModesView {
     setConfig(config) {
       if (config.modes !== void 0 && (!Array.isArray(config.modes) || config.modes.some((value) => typeof value !== "string"))) throw new Error("modes must be a list of mode IDs");
+      if (config.entities !== void 0 && (!Array.isArray(config.entities) || config.entities.some((v) => typeof v !== "string" || !v.startsWith("switch.")))) throw new Error("Select mode switches");
+      this._detailId = null;
       this._config = config;
       if (this._hass) this._render();
     }
     getCardSize() {
-      return 5;
+      return ["modes-plus-chip", "modes-plus-active"].includes(this.localName) ? 2 : 5;
+    }
+    static getConfigElement() {
+      return document.createElement("modes-plus-editor");
     }
     static getStubConfig() {
       return { chips_only: true };
@@ -1508,4 +1723,13 @@
   if (!customElements.get("modes-plus-card")) customElements.define("modes-plus-card", ModesPlusCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some((card) => card.type === "modes-plus-card")) window.customCards.push({ type: "modes-plus-card", name: "HA+ Modes", description: t("groups_household_settings_and_temporary_overrides"), preview: true });
+  if (!customElements.get("modes-plus-editor")) customElements.define("modes-plus-editor", ModeCardEditor);
+  for (const [type, [name, description]] of Object.entries(cards)) {
+    if (!customElements.get(type)) customElements.define(type, class extends ModesPlusCard {
+      static getStubConfig() {
+        return { entities: [], countdown: true };
+      }
+    });
+    if (!window.customCards.some((c) => c.type === type)) window.customCards.push({ type, name: "HA+ \xB7 " + name, description, preview: true });
+  }
 })();

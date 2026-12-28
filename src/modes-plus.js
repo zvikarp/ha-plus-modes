@@ -1,3 +1,4 @@
+import { cards, countdown, ModeCardEditor, modeSwitches } from "./cards.js";
 import messages from "./translations/en.json";
 import { localize, haContext } from "@ha-plus/ui";
 const t = (key, values) => localize(haContext(), messages, key, values);
@@ -22,6 +23,16 @@ const sectionStyles = `
   .chip.active { background: var(--primary-color); color: var(--text-primary-color, white); }
   .chip.active::after { content: "✓"; }
   input[type=datetime-local] { display:block; color: inherit; background:var(--card-background-color); padding:8px; border:1px solid var(--divider-color); border-radius:8px; font:inherit; }
+  .event,.segments { display:flex; align-items:center; gap:10px; padding-block:10px; }
+  .event div { flex:1; overflow-wrap:anywhere; }
+  .event + .event,.mode-page + .mode-page { border-top:1px solid var(--divider-color); }
+  .segments { flex-wrap:wrap; background:var(--secondary-background-color); padding:4px; border-radius:20px; gap:4px; }
+  .segments button { background:transparent; color:var(--primary-text-color); border:none; border-radius:18px; flex:1; min-height:44px; font:inherit; cursor:pointer; }
+  .segments button[aria-pressed=true] { background:var(--primary-color); color:var(--text-primary-color,white); font-weight:600; }
+  .mode-page section { margin-block:16px; }
+  .mode-page p { margin-block:8px; }
+  .mode-page details { padding-block:8px; }
+  [data-deadline] { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .grid { display: block; }
 `;
 const panelStyles = appStyles + collectionLayoutStyles + sectionStyles + `
@@ -61,12 +72,16 @@ class ModesView extends HTMLElement {
   set hass(value) {
     const previous = this._hass;
     this._hass = value;
+    if (this._graph) this._graph.hass=value;
+    if (previous && previous.states !== value.states) {
+      for (const node of this.shadowRoot.querySelectorAll("[data-deadline]")) node.textContent=countdown(node.dataset.deadline);
+    }
     applyPreferences(this, value);
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     if (menu) menu.hass = value;
     if (value.connection && !this._nativeLoading && !this._nativeReady) this._loadNative();
     if (!this.isConnected) return;
-    const changed = !previous || Object.keys(value.states).some(key => value.states[key].attributes.mode_id && value.states[key] !== previous.states[key]) || Object.keys(previous.states).some(key => previous.states[key].attributes.mode_id && !value.states[key]);
+    const changed = !previous || Object.keys(value.states).some(key => value.states[key].attributes.mode_id && value.states[key].attributes.mode_metric !== "remaining_time" && value.states[key] !== previous.states[key]) || Object.keys(previous.states).some(key => previous.states[key].attributes.mode_id && !value.states[key]);
     if (changed || !this._data) this._refresh();
     else if (previous?.locale !== value.locale && !this._busy && !this.shadowRoot.activeElement) this._render();
   }
@@ -174,6 +189,9 @@ class ModesView extends HTMLElement {
     );
     return form;
   }
+  _reason(mode,owner) {
+    return mode.priority===owner.priority ? "equal priority, stable mode ID breaks tie" : "priority "+owner.priority+" over "+mode.priority;
+  }
   _modeDetails(mode) {
     const detail = el("details");
     detail.append(el("summary", this._t("priority", { value1: mode.name, value2: mode.priority })));
@@ -186,12 +204,128 @@ class ModesView extends HTMLElement {
       const row = el("p");
       row.append(button(name, () => showMoreInfo(this, key), !this._hass.states[key], "ha-plus-text-button"), el("span", ` · ${effect.state}`));
       if (effect.brightness != null) row.append(el("span", this._t("brightness", { value: Math.round(effect.brightness / 255 * 100) })));
-      if (mode.active && owner && owner.id !== mode.id) row.append(el("span", this._t("overridden_by", { name: owner.name })));
+      if (mode.active && owner && owner.id !== mode.id) row.append(el("span", this._t("overridden_by", { name: owner.name })+" ("+this._reason(mode,owner)+")"));
       detail.append(row);
     }
-    for (const [key, value] of Object.entries(mode.values)) detail.append(el("p", `${key}: ${value}`));
+    for (const [key, value] of Object.entries(mode.values)) {
+      const winner = this._data.values[key];
+      const owner = this._data.modes.find(m=>m.id===winner?.mode_id);
+      const reason = mode.active && owner && owner.id!==mode.id ? " · "+owner.name+" supplies "+winner.value+" ("+this._reason(mode,owner)+")" : "";
+      detail.append(el("p",key+" = "+value+reason));
+    }
     if (!Object.keys(mode.effects).length && !Object.keys(mode.values).length) detail.append(el("p", this._t("no_managed_settings_use_this_mode_as_an_automation_condition"), "ha-plus-muted"));
     return detail;
+  }
+  _modePage(mode) {
+    const box = el("section", undefined, "mode-page");
+    const states = Object.values(this._hass.states).filter(s => s.attributes.mode_id === mode.id);
+    const status = states.find(s => s.attributes.mode_metric === "status");
+    const header = el("div", undefined, "ha-plus-row");
+    header.append(icon(mode.icon), el("h3", mode.name));
+    const state = status?.state || (mode.active ? "active" : "inactive");
+    box.append(header, el("p", [state.replaceAll("_"," "), mode.control_source, mode.group, "Priority " + mode.priority].filter(Boolean).join(" · "), "ha-plus-muted"));
+    if (mode.active) box.append(el("p","Active since " + formatDateTime(this._hass,mode.active.since)));
+    const next = mode.active ? mode.next_deactivation : mode.next_activation;
+    if (next) {
+      const row = el("p", (mode.active ? "Off in " : "On in "), "ha-plus-value");
+      row.append(this._clock(next));
+      box.append(row);
+    }
+    for (const [label, date] of [["Next activation",mode.next_activation],["Next deactivation",mode.next_deactivation]]) {
+      if (date) box.append(el("p", label+" · "+formatDateTime(this._hass,date)));
+    }
+    if (!next) box.append(el("p","No confirmed change", "ha-plus-muted"));
+    box.append(this._chips([mode]));
+    if (mode.shabbat_schedule) box.append(this._schedule(mode));
+    const blocker = mode.group && this._data.modes.find(other=>other.id !== mode.id && other.group === mode.group && other.active);
+    if (blocker) box.append(el("p",blocker.name + " holds this group. Selecting " + mode.name + " replaces it."));
+    box.append(el("h4","Devices and values"));
+    const details = this._modeDetails(mode);
+    details.open = true;
+    box.append(details);
+    const history = el("details");
+    history.append(el("summary","History and sensors"));
+    for (const s of states.filter(s=>s.attributes.mode_metric)) {
+      const value = s.attributes.device_class === "timestamp" && Number.isFinite(Date.parse(s.state)) ? formatDateTime(this._hass,s.state) : s.state + (s.attributes.unit_of_measurement ? " "+s.attributes.unit_of_measurement : "");
+      history.append(button(s.attributes.mode_metric.replaceAll("_"," ")+" · "+value,()=>showMoreInfo(this,s.entity_id)));
+    }
+    for (const item of this._data.history.filter(i=>i.mode_id === mode.id).slice(0,10)) {
+      history.append(el("p",[item.active ? "On" : "Off",formatDateTime(this._hass,item.at),item.active && item.source,...Object.entries(item.values || {}).map(([k,v])=>k+" = "+v)].filter(Boolean).join(" · ")));
+    }
+    box.append(history);
+    return box;
+  }
+  _clock(date) {
+    const span = el("span",countdown(date));
+    span.dataset.deadline = date;
+    return span;
+  }
+  _selector(group) {
+    const section = el("section");
+    section.append(el("h3",group.name));
+    const row = el("div",undefined,"segments");
+    row.setAttribute("role","group");
+    row.setAttribute("aria-label",group.name);
+    const selected = group.members.find(m=>m.active)?.id || "";
+    for (const mode of [{id:"",name:"Off"},...group.members]) {
+      const choice = el("button",mode.name);
+      choice.type="button";
+      choice.disabled = this._busy || !!this._config.read_only;
+      choice.setAttribute("aria-pressed",String(mode.id===selected));
+      choice.addEventListener("click",()=>{
+        if (selected!==mode.id) this._action("select",{group:group.group,mode_id:mode.id,...(!group.group ? {standalone_mode_id:group.members[0].id} : {})});
+      });
+      row.append(choice);
+    }
+    section.append(row);
+    return section;
+  }
+  async _historyGraph(container, entities) {
+    try {
+      const helpers = await window.loadCardHelpers();
+      if (!container.isConnected) return;
+      const graph = helpers.createCardElement({type:"history-graph",hours_to_show:this._config.hours_to_show || 168,entities});
+      graph.hass=this._hass;
+      this._graph=graph;
+      container.append(graph);
+    } catch {
+      const link=el("a","Open Home Assistant history");
+      link.href="/history?entity_id="+encodeURIComponent(entities.join(","));
+      container.append(link);
+    }
+  }
+  _dashboard(main, all) {
+    const kind = this.localName;
+    const switches = modeSwitches(this._hass);
+    const selected = switches.filter(s=>!this._config.entities?.length || this._config.entities.includes(s.entity_id));
+    const modes = all.filter(m=>selected.some(s=>s.attributes.mode_id===m.id));
+    if (this._config.title) main.append(el("h2",this._config.title));
+    if (!modes.length) { main.append(el("p","No matching mode switches")); return; }
+    if (kind==="modes-plus-selector") {
+      for (const group of this._groups(all)) if (group.members.some(m=>modes.includes(m))) main.append(this._selector(group));
+    } else if (kind==="modes-plus-detail") {
+      for (const mode of modes) main.append(this._modePage(mode));
+    } else if (kind==="modes-plus-upcoming") {
+      const changes=[];
+      for (const m of modes) {
+        if (m.next_activation) changes.push([m.next_activation,m,"On"]);
+        if (m.next_deactivation) changes.push([m.next_deactivation,m,"Off"]);
+        if (m.control==="manual" && m.next_toggle) changes.push([m.next_toggle,m,"Resume calendar"]);
+      }
+      for (const [at,m,label] of changes.sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]))) {
+        const row=el("div",undefined,"event");
+        const copy=el("div");
+        copy.append(el("strong",m.name+" · "+label),el("div",formatDateTime(this._hass,at),"ha-plus-muted"));
+        row.append(icon(m.icon),copy,this._clock(at));
+        main.append(row);
+      }
+      if (!changes.length) main.append(el("p","No upcoming changes"));
+    } else if (kind==="modes-plus-history") {
+      this._historyGraph(main,selected.map(s=>s.entity_id));
+    } else {
+      const visible = kind==="modes-plus-active" ? modes.filter(m=>m.active) : modes;
+      main.append(visible.length ? this._chips(visible) : el("p","No active modes","ha-plus-muted"));
+    }
   }
   _chips(modes) {
     const chips = el("div", undefined, "ha-plus-chips");
@@ -199,6 +333,8 @@ class ModesView extends HTMLElement {
       const readOnly = this._config?.read_only;
       const chip = el(readOnly ? "span" : "button", undefined, `chip ha-plus-chip${mode.active ? " active" : ""}`);
       chip.append(icon(mode.icon || "mdi:home-switch"), el("span", mode.name));
+      const next = mode.active ? mode.next_deactivation : mode.next_activation;
+      if (this._config?.countdown && next) chip.append(this._clock(next));
       chip.setAttribute("aria-label", `${mode.name}: ${this._t(mode.active ? "active" : "inactive")}`);
       if (!readOnly) {
         chip.type = "button";
@@ -254,7 +390,9 @@ class ModesView extends HTMLElement {
       if (mode.shabbat_schedule) card.append(this._schedule(mode));
     }
     if (!group.members.length) card.append(el("p", this._t("no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services"), "ha-plus-muted"));
-    for (const mode of group.members) card.append(this._modeDetails(mode));
+    for (const mode of group.members) {
+      card.append(button(mode.name+" details",()=>{this._detailId=mode.id;this._render();}));
+    }
     return card;
   }
   _newGroup() {
@@ -328,7 +466,7 @@ class ModesView extends HTMLElement {
   }
   _render() {
     const focused = this.shadowRoot.activeElement?.dataset.control;
-    const compact = this.localName === "modes-plus-card";
+    const compact = this.localName !== "modes-plus-panel";
     this.shadowRoot.replaceChildren(el("style", compact ? appStyles + sectionStyles : panelStyles));
     const root = el("div", undefined, compact ? "ha-plus-compact" : "");
     if (!compact) {
@@ -352,7 +490,7 @@ class ModesView extends HTMLElement {
     if (!compact) layout.append(nav);
     layout.append(body);
     root.append(layout);
-    if (compact && !this._config?.chips_only && !this._config?.read_only) main.append(el("h2", this._config?.title || this._t("home_modes")));
+    if (this.localName === "modes-plus-card" && !this._config?.chips_only && !this._config?.read_only) main.append(el("h2", this._config?.title || this._t("home_modes")));
     if (this._uiError) {
       const error = notice(this._uiError, "error");
       error.append(button(this._t("common.retry"), () => this._loadNative()));
@@ -369,6 +507,14 @@ class ModesView extends HTMLElement {
       return;
     }
     const modes = [...this._data.modes].sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
+    const detail = modes.find(m => m.id === this._detailId);
+    if (cards[this.localName] || detail) {
+      if (detail) {
+        main.append(button("‹ All modes",()=>{this._detailId=null;this._render();}),this._modePage(detail));
+      } else this._dashboard(main,modes);
+      this.shadowRoot.append(root);
+      return;
+    }
     if (compact && (this._config?.chips_only || this._config?.read_only)) {
       main.append(this._chips(modes.filter(mode => !this._config.modes?.length || this._config.modes.includes(mode.id))));
       this.shadowRoot.append(root);
@@ -438,13 +584,24 @@ class ModesPlusPanel extends ModesView {}
 class ModesPlusCard extends ModesView {
   setConfig(config) {
     if (config.modes !== undefined && (!Array.isArray(config.modes) || config.modes.some(value => typeof value !== "string"))) throw new Error("modes must be a list of mode IDs");
+    if (config.entities !== undefined && (!Array.isArray(config.entities) || config.entities.some(v=>typeof v!=="string" || !v.startsWith("switch.")))) throw new Error("Select mode switches");
+    this._detailId=null;
     this._config = config;
     if (this._hass) this._render();
   }
-  getCardSize() { return 5; }
+  getCardSize() { return ["modes-plus-chip","modes-plus-active"].includes(this.localName) ? 2 : 5; }
+  static getConfigElement() { return document.createElement("modes-plus-editor"); }
   static getStubConfig() { return { chips_only: true }; }
 }
 if (!customElements.get("modes-plus-panel")) customElements.define("modes-plus-panel", ModesPlusPanel);
 if (!customElements.get("modes-plus-card")) customElements.define("modes-plus-card", ModesPlusCard);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(card => card.type === "modes-plus-card")) window.customCards.push({ type: "modes-plus-card", name: "HA+ Modes", description: t("groups_household_settings_and_temporary_overrides"), preview: true });
+
+if (!customElements.get("modes-plus-editor")) customElements.define("modes-plus-editor", ModeCardEditor);
+for (const [type,[name,description]] of Object.entries(cards)) {
+  if (!customElements.get(type)) customElements.define(type, class extends ModesPlusCard {
+    static getStubConfig() { return {entities:[],countdown:true}; }
+  });
+  if (!window.customCards.some(c=>c.type===type)) window.customCards.push({type,name:"HA+ · "+name,description,preview:true});
+}

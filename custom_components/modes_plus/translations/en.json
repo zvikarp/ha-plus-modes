@@ -3,14 +3,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "HA+ Modes",
-        "description": "Choose a group for mutually exclusive settings, or keep this mode independent so it can coexist with others. Create groups from the dropdown. Higher priorities override conflicting device settings across groups.",
+        "title": "Mode template library",
+        "description": "Choose a starting point. Shabbat uses Jewish Calendar. Other templates start with manual activation. You choose which devices are affected.",
         "data": {
-          "name": "Name",
-          "priority": "Priority (higher wins)",
-          "group": "Group",
-          "icon": "Icon",
-          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
+          "template": "Template"
         }
       },
       "settings": {
@@ -51,6 +47,17 @@
         "description": "Give this group a name, such as Presence or Daily rhythm. You can reuse it for other modes.",
         "data": {
           "name": "Group name"
+        }
+      },
+      "details": {
+        "title": "HA+ Modes",
+        "description": "{hint} Choose a group for mutually exclusive settings, or keep this mode independent so it can coexist with others. Create groups from the dropdown. Higher priorities override conflicting device settings across groups.",
+        "data": {
+          "name": "Name",
+          "priority": "Priority (higher wins)",
+          "group": "Group",
+          "icon": "Icon",
+          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
         }
       }
     },
