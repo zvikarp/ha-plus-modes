@@ -309,3 +309,64 @@ async def test_independent_mode_selection_preserves_other_independent_modes(mana
     await manager.select("", "night", standalone_mode_id="night")
     await manager.select("", "", standalone_mode_id="night")
     assert set(manager.state["active"]) == {"shabbat"}
+
+
+async def test_calendar_rollover_restart_and_manual_controls(hass, manager, freezer):
+    from custom_components.modes_plus.calendar_window import CALENDAR
+
+    freezer.move_to("2027-01-01 13:59:00+00:00")
+    add(manager, "rest", shabbat_schedule=True, values={"brightness": 25})
+    hass.states.async_set(CALENDAR[0], "2027-01-01T14:31:00+00:00")
+    hass.states.async_set(CALENDAR[1], "2027-01-02T15:30:00+00:00")
+    manager.ready = False
+    await manager.start()
+    assert manager.schedule("rest")["next_on"] == "2027-01-01T14:01:00+00:00"
+    assert not manager.state["active"]
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert manager.state["active"]["rest"]["source"] == "calendar"
+    assert manager.state["history"][0]["values"] == {"brightness": 25}
+    await manager.change("rest", False, 10)
+    assert not manager.state["active"]
+    assert manager.schedule("rest")["control"] == "manual"
+    hass.states.async_set(CALENDAR[0], "unavailable")
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert "rest" in manager.state["active"]
+    freezer.move_to("2027-01-02 15:42:00+00:00")
+    hass.states.async_set(CALENDAR[0], "2027-01-08T14:35:00+00:00")
+    hass.states.async_set(CALENDAR[1], "2027-01-09T15:35:00+00:00")
+    await hass.async_block_till_done()
+    manager.close()
+    restored = ModeManager(hass)
+    restored.store.async_load = AsyncMock(return_value=manager.state)
+    restored.store.async_save = AsyncMock()
+    await restored.load()
+    restored.modes = manager.modes
+    await restored.start()
+    assert restored.schedule("rest")["next_off"] == "2027-01-02T16:00:00+00:00"
+    assert "rest" in restored.state["active"]
+    freezer.tick(timedelta(minutes=18))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert not restored.state["active"]
+    assert not restored.state["history"][0]["active"]
+    await restored.change("rest", True)
+    assert "rest" in restored.state["active"]
+    await restored.change("rest", None)
+    assert not restored.state["active"]
+    restored.close()
+
+
+async def test_history_group_replacement_and_no_duplicate(manager):
+    for key in ("home", "away"):
+        add(manager, key, group="Presence")
+    await manager.change("home", True)
+    await manager.change("home", True)
+    await manager.change("away", True)
+    assert sorted(
+        (item["mode"], item["active"]) for item in manager.state["history"]
+    ) == [("away", True), ("home", False), ("home", True)]
+    manager.close()

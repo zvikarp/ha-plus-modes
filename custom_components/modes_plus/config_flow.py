@@ -34,6 +34,9 @@ def basics(defaults, groups):
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
+            vol.Required(
+                "shabbat_schedule", default=defaults.get("shabbat_schedule", False)
+            ): selector.BooleanSelector(),
             vol.Optional(
                 "icon", default=defaults.get("icon", "mdi:home-switch")
             ): selector.IconSelector(),

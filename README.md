@@ -145,3 +145,22 @@ UI styling belongs entirely to `@ha-plus/ui`. Use its `appStyles` stylesheet
 and shared presentation classes. Add reusable styles to the package when
 needed, then upgrade the pinned dependency. Keep app source free of CSS rules,
 inline styles and style-property writes.
+
+### Dashboard chips and history
+
+Add the HA+ Modes card in the dashboard editor. Use this configuration for a row of toggle chips:
+
+```yaml
+type: custom:modes-plus-card
+chips_only: true
+```
+
+Set `read_only: true` for status chips. Optionally filter chips with `modes: [entry_id, ...]` using the mode_id attributes of the Active switches. Selecting an inactive chip replaces its exclusive group’s current mode. Tap a selected chip to clear it. The full card (omit both flags) offers duration controls and device details.
+
+Use each device’s Active switch in automations and History. The Status sensor’s effective_values attribute contains the winning values. Recent changes in the panel keeps the last 100 transitions and effective value changes. Configure modes and devices opens the integration where you can edit each mode.
+
+### Shabbat schedule
+
+Enable Follow Jewish Calendar on the mode’s configuration form. This uses the default Jewish Calendar upcoming candle lighting and upcoming Havdalah sensor IDs, including holiday intervals. The window starts 30 minutes early and ends 30 minutes late. The last valid window survives restarts and sensor rollover. A different selected mode in the same exclusive group takes precedence until cleared.
+
+Turning a scheduled mode on or off manually overrides the calendar until you choose Resume automatic or call modes_plus.resume with mode_id. Use the full card’s local date and time for a timed override, or pass a duration in minutes to modes_plus.activate or modes_plus.deactivate. The Active switch exposes control, next_on, next_off and next_toggle (manual expiry while overridden).

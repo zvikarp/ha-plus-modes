@@ -9,7 +9,8 @@
           "name": "Name",
           "priority": "Priority (higher wins)",
           "group": "Group",
-          "icon": "Icon"
+          "icon": "Icon",
+          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
         }
       },
       "settings": {
@@ -68,7 +69,8 @@
           "name": "Name",
           "priority": "Priority (higher wins)",
           "group": "Group",
-          "icon": "Icon"
+          "icon": "Icon",
+          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
         }
       },
       "settings": {

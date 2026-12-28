@@ -225,3 +225,20 @@ test("group drafts survive refresh and narrow-layout changes", async () => {
   assert.equal(panel.shadowRoot.querySelector('[name="group_name"]').value, "Quiet evenings");
   assert.equal(panel.shadowRoot.querySelector('.create-group').open, true);
 });
+
+test("dashboard chips toggle individual modes and support read-only display", async () => {
+  const { window, hass, calls } = await setup(snapshot());
+  const card = window.document.createElement("modes-plus-card");
+  card.setConfig({ chips_only: true, modes: ["home","away"] });
+  window.document.body.append(card);
+  card.hass = hass;
+  await tick();
+  card.shadowRoot.querySelector('[aria-pressed="false"]').click();
+  await tick();
+  card.shadowRoot.querySelector('[aria-pressed="true"]').click();
+  await tick();
+  assert.deepEqual(calls.map(c => [c[1], c[2].mode_id]), [["activate","away"],["deactivate","home"]]);
+  card.setConfig({read_only:true});
+  assert.equal(card.shadowRoot.querySelectorAll("button").length,0);
+  assert.equal(card.shadowRoot.querySelectorAll(".chip").length,4);
+});

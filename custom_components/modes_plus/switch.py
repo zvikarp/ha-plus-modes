@@ -26,6 +26,7 @@ class ModeSwitch(ModeEntity, SwitchEntity):
         return {
             "mode_id": self.mode_id,
             **self.manager.state["active"].get(self.mode_id, {}),
+            **self.manager.schedule(self.mode_id),
         }
 
     async def async_turn_on(self, **kwargs):

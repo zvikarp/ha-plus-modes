@@ -1,6 +1,18 @@
 (() => {
   // src/translations/en.json
   var en_default = {
+    manage: "Configure modes and devices",
+    history: "State and history",
+    manual: "Manual \xB7 resume to follow calendar",
+    automatic: "Automatic",
+    next_toggle: "Return to automatic",
+    next_on: "Scheduled on",
+    next_off: "Scheduled off",
+    waiting_calendar: "Waiting for Jewish Calendar dates",
+    activate: "Keep on",
+    deactivate: "Keep off",
+    override_until: "Override until (local time)",
+    resume: "Resume automatic",
     until_cleared: "Until cleared",
     unable_to_load_modes: "Unable to load modes.",
     the_action_failed_try_again: "The action failed. Try again.",
@@ -47,7 +59,7 @@
     inactive: "inactive"
   };
 
-  // node_modules/@ha-plus/ui/src/dom.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/dom.js
   function el(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== void 0) node.textContent = text;
@@ -73,7 +85,7 @@
     return node;
   }
 
-  // node_modules/@ha-plus/ui/src/native.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/native.js
   function iconButton(label, name, handler, disabled = false) {
     const node = el("ha-icon-button");
     node.label = label;
@@ -119,7 +131,7 @@
     control.focus?.();
   }
 
-  // node_modules/@ha-plus/ui/src/styles.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/styles.js
   var panelHeaderStyles = `
   .ha-plus-header {
     position: sticky;
@@ -573,7 +585,7 @@
   }
 `;
 
-  // node_modules/@ha-plus/ui/src/preferences.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/preferences.js
   function haContext() {
     if (typeof window === "undefined") return void 0;
     try {
@@ -627,7 +639,7 @@
     }).format(date);
   }
 
-  // node_modules/@ha-plus/ui/src/translations/en.json
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/translations/en.json
   var en_default2 = {
     save: "Save",
     cancel: "Cancel",
@@ -649,7 +661,7 @@
     component_load_failed: "Home Assistant could not load {component}. Reload and try again."
   };
 
-  // node_modules/@ha-plus/ui/src/localize.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/localize.js
   var nativeKeys = {
     save: "ui.common.save",
     cancel: "ui.common.cancel",
@@ -675,7 +687,7 @@
     });
   }
 
-  // node_modules/@ha-plus/ui/src/ha-actions.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/ha-actions.js
   function showMoreInfo(host, entityId) {
     if (!/^[a-z_]+\.[a-z0-9_]+$/.test(entityId || "")) return false;
     const root = host || (() => {
@@ -714,7 +726,7 @@
     view.dispatchEvent(new view.CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
-  // node_modules/@ha-plus/ui/src/collection-layout.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/collection-layout.js
   var collectionLayoutStyles = `
   .ha-plus-collection-layout {
     --ha-plus-collection-header-height: var(--header-height, 56px);
@@ -789,7 +801,7 @@
     return control;
   }
 
-  // node_modules/@ha-plus/ui/src/loader.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/loader.js
   var nativeComponents;
   async function loadNativeComponents(host) {
     const required = ["ha-form", "ha-checkbox", "ha-dialog", "ha-icon-button"];
@@ -835,7 +847,7 @@
     await nativeComponents;
   }
 
-  // node_modules/@ha-plus/ui/src/footer.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/footer.js
   var footerStyles = `
   .ha-plus-footer {
     display: flex;
@@ -872,7 +884,7 @@
     return footer;
   }
 
-  // node_modules/@ha-plus/ui/src/index.js
+  // ../../../Users/zvikarp/zektec/repos/ha-plus/ha-plus-modes/node_modules/@ha-plus/ui/src/index.js
   /*! @ha-plus/ui v0.3.3 | MIT | Copyright (c) 2026 HA+ contributors | https://github.com/zvikarp/ha-plus-packages/blob/main/LICENSE */
   var nextId = 0;
   function dropdown(key, label, options, value, change, disabled, hass) {
@@ -1028,6 +1040,10 @@
   var DURATIONS = [[0, "until_cleared"], [30, "30_minutes"], [60, "1_hour"], [120, "2_hours"], [480, "8_hours"]];
   var sectionStyles = `
   hr { border: 0; border-block-start: 1px solid var(--divider-color, #e0e0e0); margin-block: 20px; }
+  button.chip { cursor: pointer; font: inherit; min-height: 44px; }
+  .chip.active { background: var(--primary-color); color: var(--text-primary-color, white); }
+  .chip.active::after { content: "\u2713"; }
+  input[type=datetime-local] { display:block; color: inherit; background:var(--card-background-color); padding:8px; border:1px solid var(--divider-color); border-radius:8px; font:inherit; }
   .grid { display: block; }
 `;
   var panelStyles = appStyles + collectionLayoutStyles + sectionStyles + `
@@ -1205,6 +1221,9 @@
     _modeDetails(mode) {
       const detail = el("details");
       detail.append(el("summary", this._t("priority", { value1: mode.name, value2: mode.priority })));
+      const entity = Object.keys(this._hass.states).find((key) => key.startsWith("switch.") && this._hass.states[key].attributes.mode_id === mode.id);
+      if (entity) detail.append(button(this._t("history"), () => showMoreInfo(this, entity)));
+      if (this._hass.user?.is_admin) detail.append(button(this._t("manage"), () => navigate(this, integrationUrl(DOMAIN))));
       for (const [key, effect] of Object.entries(mode.effects)) {
         const owner = this._data.modes.find((item) => item.id === this._data.effects[key]?.mode_id);
         const name = this._hass.states[key]?.attributes.friendly_name || key;
@@ -1217,6 +1236,49 @@
       for (const [key, value] of Object.entries(mode.values)) detail.append(el("p", `${key}: ${value}`));
       if (!Object.keys(mode.effects).length && !Object.keys(mode.values).length) detail.append(el("p", this._t("no_managed_settings_use_this_mode_as_an_automation_condition"), "ha-plus-muted"));
       return detail;
+    }
+    _chips(modes) {
+      const chips = el("div", void 0, "ha-plus-chips");
+      for (const mode of modes) {
+        const readOnly = this._config?.read_only;
+        const chip = el(readOnly ? "span" : "button", void 0, `chip ha-plus-chip${mode.active ? " active" : ""}`);
+        chip.append(icon(mode.icon || "mdi:home-switch"), el("span", mode.name));
+        chip.setAttribute("aria-label", `${mode.name}: ${this._t(mode.active ? "active" : "inactive")}`);
+        if (!readOnly) {
+          chip.type = "button";
+          chip.disabled = this._busy;
+          chip.dataset.control = "chip-" + mode.id;
+          chip.setAttribute("aria-pressed", String(Boolean(mode.active)));
+          chip.addEventListener("click", () => this._action(mode.active ? "deactivate" : "activate", { mode_id: mode.id }));
+        }
+        chips.append(chip);
+      }
+      return chips;
+    }
+    _schedule(mode) {
+      const box = el("section");
+      const manual = mode.control === "manual";
+      box.append(el("strong", mode.name + " \xB7 " + this._t(manual ? "manual" : "automatic")));
+      for (const key of ["next_on", "next_off", ...manual ? ["next_toggle"] : []]) {
+        if (mode[key]) box.append(el("p", this._t(key) + " \xB7 " + formatDateTime(this._hass, mode[key]), "ha-plus-muted"));
+      }
+      if (!mode.next_off) box.append(el("p", this._t("waiting_calendar")));
+      if (manual) box.append(button(this._t("resume"), () => this._action("resume", { mode_id: mode.id }), this._busy, "primary"));
+      const until = el("input");
+      until.type = "datetime-local";
+      until.required = true;
+      const label = el("label", this._t("override_until"));
+      label.append(until);
+      box.append(label);
+      for (const service of ["activate", "deactivate"]) {
+        box.append(button(this._t(service), () => {
+          until.min = new Date(Date.now() + 6e4 - (/* @__PURE__ */ new Date()).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+          if (!until.reportValidity()) return;
+          const duration = (new Date(until.value).getTime() - Date.now()) / 6e4;
+          if (duration > 0) this._action(service, { mode_id: mode.id, duration });
+        }, this._busy));
+      }
+      return box;
     }
     _groupCard(group) {
       const active = group.members.find((mode) => mode.active);
@@ -1231,14 +1293,10 @@
         const total = Object.keys(active.effects).length + Object.keys(active.values).length;
         card.append(el("p", this._t("effective_overridden", { value1: owned, value2: total - owned }), "ha-plus-muted"));
       }
-      const chips = el("div", void 0, "ha-plus-chips");
+      card.append(this._chips(group.members));
       for (const mode of group.members) {
-        const chip = el("span", void 0, `chip ha-plus-chip${mode.active ? " active" : ""}`);
-        chip.append(icon(mode.icon || "mdi:home-switch"), el("span", mode.name));
-        chip.setAttribute("aria-label", `${mode.name}: ${this._t(mode.active ? "active" : "inactive")}`);
-        chips.append(chip);
+        if (mode.shabbat_schedule) card.append(this._schedule(mode));
       }
-      card.append(chips);
       if (!group.members.length) card.append(el("p", this._t("no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services"), "ha-plus-muted"));
       for (const mode of group.members) card.append(this._modeDetails(mode));
       return card;
@@ -1350,7 +1408,7 @@
       if (!compact) layout.append(nav);
       layout.append(body);
       root.append(layout);
-      if (compact) main.append(el("h2", this._config?.title || this._t("home_modes")));
+      if (compact && !this._config?.chips_only && !this._config?.read_only) main.append(el("h2", this._config?.title || this._t("home_modes")));
       if (this._uiError) {
         const error = notice(this._uiError, "error");
         error.append(button(this._t("common.retry"), () => this._loadNative()));
@@ -1367,6 +1425,11 @@
         return;
       }
       const modes = [...this._data.modes].sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
+      if (compact && (this._config?.chips_only || this._config?.read_only)) {
+        main.append(this._chips(modes.filter((mode) => !this._config.modes?.length || this._config.modes.includes(mode.id))));
+        this.shadowRoot.append(root);
+        return;
+      }
       const groups = this._groups(modes);
       this._currentGroups = groups;
       const controls = el("section");
@@ -1414,7 +1477,7 @@
         main.append(el("hr"), explain);
         const history = el("details");
         history.append(el("summary", this._t("recent_changes")));
-        for (const item of this._data.history) history.append(el("p", `${item.mode} ${item.active ? "selected" : "cleared"} \xB7 ${formatDateTime(this._hass, item.at)}`, "ha-plus-muted"));
+        for (const item of this._data.history) history.append(el("p", `${item.mode} ${item.active ? "on" : "off"} \xB7 ${[...Object.entries(item.values || {}).map(([k, v]) => k + "=" + v), formatDateTime(this._hass, item.at)].join(" \xB7 ")}`, "ha-plus-muted"));
         main.append(el("hr"), history);
         if (this._hass.user?.is_admin) {
           const link = el("a", this._t("add_or_configure_modes_in_devices_services"));
@@ -1438,7 +1501,7 @@
       return 5;
     }
     static getStubConfig() {
-      return { title: this._t("home_modes") };
+      return { chips_only: true };
     }
   };
   if (!customElements.get("modes-plus-panel")) customElements.define("modes-plus-panel", ModesPlusPanel);

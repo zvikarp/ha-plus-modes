@@ -8,10 +8,14 @@ from homeassistant.core import Context, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .calendar_window import CALENDAR, window
 from .const import DOMAIN, SIGNAL
 from .groups import async_get_groups
 from .model import resolve, validate
@@ -29,12 +33,20 @@ class ModeManager:
         self.cancel_timer = None
         self.ready = False
         self.listeners = []
+        self.state["overrides"] = {}
+        self.interval = None
+        self.recorded = {}
 
     async def load(self):
         self.groups = await async_get_groups(self.hass)
         saved = await self.store.async_load()
         if saved:
             self.state.update(saved)
+            self.recorded = saved.get("recorded", {})
+            if saved.get("interval"):
+                self.interval = tuple(
+                    dt_util.parse_datetime(d) for d in saved["interval"]
+                )
 
     def definition(self, entry):
         self.modes[entry.entry_id] = validate({**entry.data, **entry.options})
@@ -42,7 +54,16 @@ class ModeManager:
     async def start(self):
         async with self.lock:
             first_start = not self.ready
+            if first_start:
+                self.listeners.append(
+                    async_track_state_change_event(self.hass, CALENDAR, self._on_timer)
+                )
             self.ready = True
+            self.state["overrides"] = {
+                k: v
+                for k, v in self.state["overrides"].items()
+                if self.modes.get(k, {}).get("shabbat_schedule")
+            }
             self.state["active"] = {
                 key: value
                 for key, value in self.state["active"].items()
@@ -123,13 +144,27 @@ class ModeManager:
                         if item.domain == "switch"
                     )
         await self._authorize(affected, context)
-        self._expire()
+        scheduled = self.modes[mode_id].get("shabbat_schedule")
+        if active is None and not scheduled:
+            raise HomeAssistantError("This mode has no schedule")
+        if scheduled:
+            if active is None:
+                self.state["overrides"].pop(mode_id, None)
+            else:
+                self.state["overrides"][mode_id] = {
+                    "until": (
+                        dt_util.utcnow() + timedelta(minutes=duration)
+                    ).isoformat()
+                    if duration
+                    else None
+                }
         if active:
             group = self.modes[mode_id]["group"]
             if group:
                 for other in list(self.state["active"]):
                     if other != mode_id and self.modes[other]["group"] == group:
                         self.state["active"].pop(other)
+                        self.state["overrides"].pop(other, None)
             now = dt_util.utcnow()
             self.state["active"][mode_id] = {
                 "since": now.isoformat(),
@@ -138,18 +173,9 @@ class ModeManager:
                 else None,
                 "source": "user" if context and context.user_id else "automation",
             }
-        else:
+        elif active is False:
             self.state["active"].pop(mode_id, None)
-        self.state["history"] = (
-            [
-                {
-                    "mode": self.modes[mode_id]["name"],
-                    "active": active,
-                    "at": dt_util.utcnow().isoformat(),
-                }
-            ]
-            + self.state["history"]
-        )[:30]
+        self._expire()
         # Commit intent before device commands: restart recovery can finish a transition.
         await self.store.async_save(self.state)
         await self._reconcile(context)
@@ -161,6 +187,52 @@ class ModeManager:
             if active["until"] and dt_util.parse_datetime(active["until"]) <= now:
                 self.state["active"].pop(key)
 
+        scheduled = [k for k, m in self.modes.items() if m.get("shabbat_schedule")]
+        if not scheduled:
+            return
+        self.interval = window(self.hass, self.interval, now)
+        if self.interval:
+            self.state["interval"] = [d.isoformat() for d in self.interval]
+        for key in scheduled:
+            override = self.state["overrides"].get(key)
+            if override:
+                if (
+                    not override["until"]
+                    or dt_util.parse_datetime(override["until"]) > now
+                ):
+                    continue
+                self.state["overrides"].pop(key)
+            if not self.interval:
+                continue
+            start, end = self.interval
+            active = self.state["active"]
+            if not start <= now < end:
+                active.pop(key, None)
+                continue
+            group = self.modes[key]["group"]
+            if group and any(
+                k != key and self.modes[k]["group"] == group for k in active
+            ):
+                continue
+            active[key] = {
+                "since": active.get(key, {}).get("since", now.isoformat()),
+                "source": "calendar",
+                "until": end.isoformat(),
+            }
+
+    def schedule(self, key):
+        if not self.modes[key].get("shabbat_schedule"):
+            return {}
+        override = self.state["overrides"].get(key)
+        now = dt_util.utcnow()
+        dates = [d.isoformat() for d in self.interval or () if d > now]
+        return {
+            "control": "manual" if override else "auto",
+            "next_toggle": override["until"] if override else next(iter(dates), None),
+            "next_on": dates[0] if len(dates) == 2 else None,
+            "next_off": dates[-1] if dates else None,
+        }
+
     def _timer(self):
         if self.cancel_timer:
             self.cancel_timer()
@@ -170,6 +242,12 @@ class ModeManager:
             for item in self.state["active"].values()
             if item["until"]
         ]
+        deadlines.extend(
+            dt_util.parse_datetime(v["until"])
+            for v in self.state["overrides"].values()
+            if v["until"]
+        )
+        deadlines.extend(d for d in self.interval or () if d > dt_util.utcnow())
         if deadlines:
             self.cancel_timer = async_track_point_in_utc_time(
                 self.hass, self._on_timer, min(deadlines)
@@ -190,7 +268,12 @@ class ModeManager:
                 key=str.casefold,
             ),
             "modes": [
-                {"id": key, **mode, "active": self.state["active"].get(key)}
+                {
+                    "id": key,
+                    **mode,
+                    **self.schedule(key),
+                    "active": self.state["active"].get(key),
+                }
                 for key, mode in self.modes.items()
             ],
             "effects": effects,
@@ -228,7 +311,31 @@ class ModeManager:
         )
 
     async def _reconcile(self, context=None, *, force=False):
-        effects, _ = resolve(self.modes, self.state["active"])
+        effects, values = resolve(self.modes, self.state["active"])
+        current = {
+            key: {
+                "mode": self.modes[key]["name"],
+                "values": {
+                    k: v["value"] for k, v in values.items() if v["mode_id"] == key
+                },
+            }
+            for key in self.state["active"]
+        }
+        for key in sorted(current.keys() | self.recorded.keys()):
+            if current.get(key) != self.recorded.get(key):
+                item = current.get(key) or self.recorded[key]
+                self.state["history"].insert(
+                    0,
+                    {
+                        **item,
+                        "mode_id": key,
+                        "active": key in current,
+                        "at": dt_util.utcnow().isoformat(),
+                    },
+                )
+        del self.state["history"][100:]
+        self.recorded = current
+        self.state["recorded"] = current
         self.errors = {}
         for entity_id in set(effects) | set(self.state["baselines"]):
             current = self._read(entity_id)
@@ -303,20 +410,26 @@ class ModeManager:
     async def update(self, entry):
         async with self.lock:
             self.definition(entry)
+            if not self.modes[entry.entry_id].get("shabbat_schedule"):
+                self.state["overrides"].pop(entry.entry_id, None)
             group = self.modes[entry.entry_id]["group"]
             if entry.entry_id in self.state["active"] and group:
                 for other in list(self.state["active"]):
                     if other != entry.entry_id and self.modes[other]["group"] == group:
                         self.state["active"].pop(other)
+                        self.state["overrides"].pop(other, None)
             if self.ready:
+                self._expire()
                 await self._reconcile()
                 self._timer()
 
     async def remove(self, mode_id):
         async with self.lock:
             self.modes.pop(mode_id, None)
+            self.state["overrides"].pop(mode_id, None)
             self.state["active"].pop(mode_id, None)
             if self.ready:
+                self._expire()
                 await self._reconcile()
                 self._timer()
 

@@ -33,7 +33,9 @@ async def _async_initialize(hass):
     await async_register_frontend(hass, manager)
 
     async def action(call):
-        if call.service == "retry":
+        if call.service == "resume":
+            await manager.change(call.data["mode_id"], None, context=call.context)
+        elif call.service == "retry":
             await manager.retry(call.context)
         elif call.service == "select":
             await manager.select(
@@ -51,7 +53,7 @@ async def _async_initialize(hass):
                 call.context,
             )
 
-    for service in ("activate", "deactivate", "select", "retry"):
+    for service in ("activate", "deactivate", "select", "retry", "resume"):
         fields = {} if service == "retry" else {vol.Required("mode_id"): cv.string}
         if service == "select":
             fields = {
@@ -59,7 +61,7 @@ async def _async_initialize(hass):
                 vol.Optional("mode_id", default=""): cv.string,
                 vol.Optional("standalone_mode_id"): cv.string,
             }
-        if service in ("activate", "select"):
+        if service in ("activate", "select", "deactivate"):
             fields[vol.Optional("duration", default=0)] = vol.All(
                 vol.Coerce(float), vol.Range(min=0, max=525600), _finite_duration
             )
@@ -113,7 +115,7 @@ async def async_unload_entry(hass, entry):
     if not manager.modes:
         manager.close()
         async_unregister_frontend(hass)
-        for service in ("activate", "deactivate", "select", "retry"):
+        for service in ("activate", "deactivate", "select", "retry", "resume"):
             hass.services.async_remove(DOMAIN, service)
         hass.data.pop(DOMAIN)
     return True
