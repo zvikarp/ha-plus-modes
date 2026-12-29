@@ -19,9 +19,9 @@ This is a custom repository installation; the integration is not yet listed in t
 1. Copy `custom_components/modes_plus` into your Home Assistant configuration's `custom_components` directory.
 2. Restart Home Assistant (2025.1 or later).
 3. Open **Settings → Devices & services → Add integration → HA+ Modes**.
-4. Name the mode and set its priority. Select an existing **Group**, choose **Create a new group…**, or choose **Independent mode** to preserve an ungrouped mode. Home and Away belong to the same group, such as Presence; Shabbat and Missile Alert belong to different groups so they can overlap.
+4. Choose **Create a single mode** for an on/off switch, or **Create a grouped mode** for one device with a native select. Enter its name and comma-separated states, such as Home, Away, Vacation. Off is always available. Use Configure to edit each state.
 5. Use **Add or replace a light or switch**, choose the entity, power state, and optional brightness. Repeat for each device, then choose **Save mode**.
-6. Open **HA+ Modes** in the sidebar. Choose **Group → Mode → Duration**, then **Apply**. Choose **None · normal behavior** to clear that group. Add further modes through Devices & services; use each entry's **Configure** action to edit it. You can also create groups directly in the panel.
+6. Open **HA+ Modes** in the sidebar. Choose **Mode → State → Duration**, then **Apply**. The native select shows the combined state history in Home Assistant.
 
 No cloud account, container, separate backend, or YAML is needed to create modes. Schedules and external alert sources remain normal Home Assistant automations.
 
@@ -85,11 +85,11 @@ title: Home modes
 
 The sidebar and card connect each group heading to its current mode and show alternative modes as inactive chips. The selection controls use themed, keyboard-operable dropdowns; buttons are rounded and refresh is an icon-only button with an accessible label. The sidebar icon is our own monochrome vector logo, colored by HA's active/inactive theme states.
 
-The panel also shows activation sources, expiration times, overridden settings, effective settings, device errors with retry, and the last 30 requested changes. A card filtered by mode IDs includes the whole matching group so it cannot hide that group's actual active mode.
+The panel shows activation sources, expiration times, overridden settings, effective settings and device errors. Open State and history for activity.
 
 ### Existing installations
 
-Existing free-text group names are adopted automatically into the dropdown. Ungrouped modes remain independent, each with its own selection scope; their identities, switches, active states, deadlines, and device baselines are preserved. The existing `activate`, `deactivate`, and switch actions remain compatible with automations. No config-entry version migration or destructive rewrite is required; group names are stored separately in HA storage. Rolling back leaves original mode entries readable; newly created empty groups remain in their separate storage file and are ignored by older versions.
+For a legacy exclusive group, back up Home Assistant and check for device-ID and config-entry references. When all members are idle and automatic, run the admin action modes_plus.combine_group with mode_id (ID of the member to keep) and name (the grouped mode name). This moves existing switch and sensor IDs onto the retained device, then removes the redundant entries. Other device IDs will disappear. Update any device-based automations and group name references. Restore the backup if rolling back to a pre-0.5 version.
 
 ## State, manual changes, and failures
 
@@ -157,7 +157,7 @@ chips_only: true
 
 Set `read_only: true` for status chips. Optionally filter chips with `modes: [entry_id, ...]` using the mode_id attributes of the Active switches. Selecting an inactive chip replaces its exclusive group’s current mode. Tap a selected chip to clear it. The full card (omit both flags) offers duration controls and device details.
 
-Use each device’s Active switch in automations and History. The Status sensor’s effective_values attribute contains the winning values. Recent changes in the panel keeps the last 100 transitions and effective value changes. Configure modes and devices opens the integration where you can edit each mode.
+Use each device’s Active switch in automations and History. The Status sensor’s effective_values attribute contains the winning values. Configure modes and devices opens the integration where you can edit each mode.
 
 ### Shabbat schedule
 
@@ -169,9 +169,9 @@ Turning a scheduled mode on or off manually overrides the calendar until you cho
 
 Each device has Active, Status, Control source, Next activation, Next deactivation and Remaining time. The timestamp sensors report the next known switch edges after applying calendar windows, timed overrides and exclusive groups. Remaining time counts minutes to the next on/off edge. Unknown means there is no confirmed time. An override can expire without a power change. Individual device settings remain attributes.
 
-Open a mode’s details in HA+ Modes for its schedule, winning settings, sensor history and recent changes. An explicit selection in a group takes precedence over the calendar until cleared or expired. For simultaneous calendar candidates the highest priority wins, then stable mode ID. Independent modes remain active together and resolve each device and value separately.
+Open a mode’s details in HA+ Modes for its schedule, winning settings, sensor history and native history. An explicit selection in a group takes precedence over the calendar until cleared or expired. For simultaneous calendar candidates the highest priority wins, then stable mode ID. Independent modes remain active together and resolve each device and value separately.
 
-Choose Add mode to open the template library. Presets suggest a name, icon, priority and, for Home/Away/Vacation, a shared Presence group. Shabbat enables scheduling when the default Jewish Calendar entities are present. Other templates, including Chag, start as manual switches. Choose devices and automation triggers for your home.
+Choose Add mode to open the template library. Presets suggest a name, icon, priority and setup hints. Shabbat enables scheduling when the default Jewish Calendar entities are present. Other templates, including Chag, start as manual switches. Choose devices and automation triggers for your home.
 
 In Add card, search for HA+ and use the visual editor. Select mode switches, or leave the list empty for all modes. The selector always shows the entire selected group.
 

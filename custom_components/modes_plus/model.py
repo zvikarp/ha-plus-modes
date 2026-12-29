@@ -81,3 +81,23 @@ def resolve(modes, active):
         for key, value in mode["values"].items():
             values[key] = {"mode_id": mode_id, "value": value}
     return effects, values
+
+
+def definitions(entry):
+    """Stable state ids own effects and history, the config entry owns the device."""
+    data = {**entry.data, **entry.options}
+    if "states" not in data:
+        return {entry.entry_id: validate(data)}
+    return {
+        key: validate({**state, "group": data["name"]})
+        for key, state in data["states"].items()
+    }
+
+
+def valid_names(names):
+    return (
+        len(names) >= 2
+        and all(names)
+        and len({n.casefold() for n in names} | {"off", "unknown", "unavailable"})
+        == len(names) + 3
+    )

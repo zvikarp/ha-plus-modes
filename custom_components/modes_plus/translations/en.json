@@ -2,80 +2,87 @@
   "title": "HA+ Modes",
   "config": {
     "step": {
-      "user": {
+      "settings": {
+        "title": "Mode settings",
+        "description": "Add lights, switches, or behavior values. Adding the same setting again replaces its definition. You can also finish without effects and use the mode as an automation condition.",
+        "menu_options": {
+          "device": "Add or replace a light or switch",
+          "behavior": "Add or replace a behavior value",
+          "remove": "Remove a setting",
+          "finish": "Save mode"
+        }
+      },
+      "device": {
+        "title": "Light or switch",
+        "description": "Choose what this device should do while the mode is in control. A higher-priority mode can temporarily override it. Brightness 0 leaves brightness unspecified; use Off to turn the device off.",
+        "data": {
+          "entity_id": "Device",
+          "state": "Power",
+          "brightness": "Brightness (lights only)"
+        }
+      },
+      "behavior": {
+        "title": "Behavior value",
+        "description": "Expose a numeric value (0\u2013100) for your existing automations, such as bedroom_brightness = 15. Connect your button automation to effective_values on a mode status sensor. This does not change a button automatically.",
+        "data": {
+          "key": "Behavior name",
+          "value": "Value"
+        }
+      },
+      "remove": {
+        "title": "Remove a setting",
+        "data": {
+          "setting": "Setting"
+        }
+      },
+      "details": {
+        "title": "HA+ Modes",
+        "description": "{hint} Higher priority wins when devices or values overlap.",
+        "data": {
+          "name": "Name",
+          "priority": "Priority (higher wins)",
+          "icon": "Icon",
+          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
+        }
+      },
+      "single": {
         "title": "Mode template library",
         "description": "Choose a starting point. Shabbat uses Jewish Calendar. Other templates start with manual activation. You choose which devices are affected.",
         "data": {
           "template": "Template"
         }
       },
-      "settings": {
-        "title": "Mode settings",
-        "description": "Add lights, switches, or behavior values. Adding the same setting again replaces its definition. You can also finish without effects and use the mode as an automation condition.",
+      "user": {
+        "title": "Add mode",
         "menu_options": {
-          "device": "Add or replace a light or switch",
-          "behavior": "Add or replace a behavior value",
-          "remove": "Remove a setting",
-          "finish": "Save mode"
+          "single": "Create a single mode",
+          "grouped": "Create a grouped mode"
         }
       },
-      "device": {
-        "title": "Light or switch",
-        "description": "Choose what this device should do while the mode is in control. A higher-priority mode can temporarily override it. Brightness 0 leaves brightness unspecified; use Off to turn the device off.",
+      "grouped": {
+        "title": "Create a grouped mode",
+        "description": "Enter two or more states separated by commas, for example Home, Away, Vacation. Off is included automatically. Use Configure afterwards to set each state\u2019s schedule, devices and values.",
         "data": {
-          "entity_id": "Device",
-          "state": "Power",
-          "brightness": "Brightness (lights only)"
-        }
-      },
-      "behavior": {
-        "title": "Behavior value",
-        "description": "Expose a numeric value (0\u2013100) for your existing automations, such as bedroom_brightness = 15. Connect your button automation to effective_values on a mode status sensor. This does not change a button automatically.",
-        "data": {
-          "key": "Behavior name",
-          "value": "Value"
-        }
-      },
-      "remove": {
-        "title": "Remove a setting",
-        "data": {
-          "setting": "Setting"
-        }
-      },
-      "group": {
-        "title": "Create group",
-        "description": "Give this group a name, such as Presence or Daily rhythm. You can reuse it for other modes.",
-        "data": {
-          "name": "Group name"
-        }
-      },
-      "details": {
-        "title": "HA+ Modes",
-        "description": "{hint} Choose a group for mutually exclusive settings, or keep this mode independent so it can coexist with others. Create groups from the dropdown. Higher priorities override conflicting device settings across groups.",
-        "data": {
-          "name": "Name",
-          "priority": "Priority (higher wins)",
-          "group": "Group",
-          "icon": "Icon",
-          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
+          "name": "Device name",
+          "states": "States"
         }
       }
     },
     "error": {
       "invalid_definition": "Enter a name, valid priority, and a nonempty behavior name.",
       "invalid_effect": "Use a light or switch. Brightness is only available for lights set to On. Mode switches cannot be managed as effects.",
-      "invalid_group": "Enter a group name between 1 and 80 characters."
+      "invalid_group": "Enter a group name between 1 and 80 characters.",
+      "invalid_states": "Use a unique device name and at least two distinct states. Off, unknown and unavailable are reserved."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "HA+ Modes",
-        "description": "Choose a group for mutually exclusive settings, or keep this mode independent so it can coexist with others. Create groups from the dropdown. Higher priorities override conflicting device settings across groups.",
+        "description": "Higher priority wins when devices or values overlap.",
         "data": {
           "name": "Name",
           "priority": "Priority (higher wins)",
-          "group": "Group",
           "icon": "Icon",
           "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
         }
@@ -113,16 +120,25 @@
           "setting": "Setting"
         }
       },
-      "group": {
-        "title": "Create group",
-        "description": "Give this group a name, such as Presence or Daily rhythm. You can reuse it for other modes.",
+      "choose": {
+        "title": "Configure a state",
         "data": {
-          "name": "Group name"
+          "state": "State"
+        }
+      },
+      "state": {
+        "title": "HA+ Modes",
+        "description": "Higher priority wins when devices or values overlap.",
+        "data": {
+          "name": "Name",
+          "priority": "Priority (higher wins)",
+          "icon": "Icon",
+          "shabbat_schedule": "Follow Jewish Calendar (30 min before candle lighting through 30 min after Havdalah)"
         }
       }
     },
     "error": {
-      "invalid_definition": "Enter a name, valid priority, and a nonempty behavior name.",
+      "invalid_definition": "Choose a unique, non-reserved state name and valid settings.",
       "invalid_effect": "Use a light or switch. Brightness is only available for lights set to On. Mode switches cannot be managed as effects.",
       "invalid_group": "Enter a group name between 1 and 80 characters."
     }

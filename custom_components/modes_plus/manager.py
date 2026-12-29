@@ -17,8 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .calendar_window import CALENDAR, window
 from .const import DOMAIN, SIGNAL
-from .groups import async_get_groups
-from .model import resolve, validate
+from .model import definitions, resolve
 
 
 class ModeManager:
@@ -26,7 +25,9 @@ class ModeManager:
         self.hass = hass
         self.modes = {}
         self.state = {"active": {}, "baselines": {}, "applied": {}, "history": []}
-        self.groups = None
+        self.owners = {}
+        self.migrating = set()
+        self.grouped_entries = set()
         self.errors = {}
         self.lock = asyncio.Lock()
         self.store = Store(hass, 1, DOMAIN)
@@ -39,7 +40,6 @@ class ModeManager:
         self.forecast = {}
 
     async def load(self):
-        self.groups = await async_get_groups(self.hass)
         saved = await self.store.async_load()
         if saved:
             self.state.update(saved)
@@ -50,7 +50,17 @@ class ModeManager:
                 )
 
     def definition(self, entry):
-        self.modes[entry.entry_id] = validate({**entry.data, **entry.options})
+        states = definitions(entry)
+        self.modes.update(states)
+        self.owners.update({key: entry.entry_id for key in states})
+        if "states" in entry.options or "states" in entry.data:
+            self.grouped_entries.add(entry.entry_id)
+
+    def grouped(self, entry_id):
+        return entry_id in self.grouped_entries
+
+    def members(self, entry_id):
+        return [key for key, owner in self.owners.items() if owner == entry_id]
 
     async def start(self):
         async with self.lock:
@@ -95,9 +105,7 @@ class ModeManager:
         """Validate membership and choose/clear a group under the transition lock."""
         async with self.lock:
             if group:
-                known = set(self.groups.names if self.groups else ()) | {
-                    mode["group"] for mode in self.modes.values() if mode["group"]
-                }
+                known = {mode["group"] for mode in self.modes.values() if mode["group"]}
                 if group not in known or standalone_mode_id is not None:
                     raise HomeAssistantError("Unknown group")
                 members = {
@@ -121,6 +129,8 @@ class ModeManager:
                     await self._change_locked(key, False, 0, context)
 
     async def _change_locked(self, mode_id, active, duration, context):
+        if self.migrating:
+            raise HomeAssistantError("Mode migration in progress")
         if mode_id not in self.modes:
             raise HomeAssistantError("Unknown mode")
         if not self.ready:
@@ -131,8 +141,10 @@ class ModeManager:
         registry = er.async_get(self.hass)
         affected.update(
             item.entity_id
-            for item in er.async_entries_for_config_entry(registry, mode_id)
-            if item.domain == "switch"
+            for item in er.async_entries_for_config_entry(
+                registry, self.owners[mode_id]
+            )
+            if item.domain in ("switch", "select")
         )
         group = self.modes[mode_id]["group"]
         if group:
@@ -141,8 +153,10 @@ class ModeManager:
                     affected.update(self.modes[key]["effects"])
                     affected.update(
                         item.entity_id
-                        for item in er.async_entries_for_config_entry(registry, key)
-                        if item.domain == "switch"
+                        for item in er.async_entries_for_config_entry(
+                            registry, self.owners[key]
+                        )
+                        if item.domain in ("switch", "select")
                     )
         await self._authorize(affected, context)
         scheduled = self.modes[mode_id].get("shabbat_schedule")
@@ -286,13 +300,13 @@ class ModeManager:
         effects, values = resolve(self.modes, self.state["active"])
         return {
             "groups": sorted(
-                set(self.groups.names if self.groups else ())
-                | {mode["group"] for mode in self.modes.values() if mode["group"]},
+                {mode["group"] for mode in self.modes.values() if mode["group"]},
                 key=str.casefold,
             ),
             "modes": [
                 {
                     "id": key,
+                    "device_entry": self.owners[key],
                     **mode,
                     **self.schedule(key),
                     **self.timing(key),
@@ -303,7 +317,6 @@ class ModeManager:
             "effects": effects,
             "values": values,
             "errors": self.errors,
-            "history": self.state["history"],
         }
 
     def _read(self, entity_id):
@@ -435,14 +448,9 @@ class ModeManager:
     async def update(self, entry):
         async with self.lock:
             self.definition(entry)
-            if not self.modes[entry.entry_id].get("shabbat_schedule"):
-                self.state["overrides"].pop(entry.entry_id, None)
-            group = self.modes[entry.entry_id]["group"]
-            if entry.entry_id in self.state["active"] and group:
-                for other in list(self.state["active"]):
-                    if other != entry.entry_id and self.modes[other]["group"] == group:
-                        self.state["active"].pop(other)
-                        self.state["overrides"].pop(other, None)
+            for key in self.members(entry.entry_id):
+                if not self.modes[key].get("shabbat_schedule"):
+                    self.state["overrides"].pop(key, None)
             if self.ready:
                 self._expire()
                 await self._reconcile()
@@ -450,9 +458,12 @@ class ModeManager:
 
     async def remove(self, mode_id):
         async with self.lock:
-            self.modes.pop(mode_id, None)
-            self.state["overrides"].pop(mode_id, None)
-            self.state["active"].pop(mode_id, None)
+            for key in self.members(mode_id):
+                self.modes.pop(key)
+                self.owners.pop(key)
+                self.state["overrides"].pop(key, None)
+                self.state["active"].pop(key, None)
+            self.grouped_entries.discard(mode_id)
             if self.ready:
                 self._expire()
                 await self._reconcile()

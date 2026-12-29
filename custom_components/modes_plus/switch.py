@@ -7,11 +7,19 @@ from .entity import ModeEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ModeSwitch(hass.data[DOMAIN], entry, "active")])
+    async_add_entities(
+        [
+            ModeSwitch(hass.data[DOMAIN], entry, "active", key)
+            for key in hass.data[DOMAIN].members(entry.entry_id)
+        ]
+    )
 
 
 class ModeSwitch(ModeEntity, SwitchEntity):
-    _attr_name = "Active"
+    @property
+    def name(self):
+        mode = self.manager.modes[self.mode_id]
+        return mode["name"] + " active" if mode["group"] else "Active"
 
     @property
     def icon(self):

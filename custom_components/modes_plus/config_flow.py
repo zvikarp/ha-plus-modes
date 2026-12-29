@@ -1,5 +1,7 @@
 """Native mode forms with entity pickers and reusable effect editing."""
 
+from uuid import uuid4
+
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
@@ -7,11 +9,10 @@ from homeassistant.helpers import selector
 
 from .calendar_window import CALENDAR
 from .const import DOMAIN
-from .groups import NEW_GROUP, async_get_groups
-from .model import validate
+from .model import valid_names, validate
 
 
-def basics(defaults, groups):
+def basics(defaults):
     return vol.Schema(
         {
             vol.Required("name", default=defaults.get("name", "")): str,
@@ -20,19 +21,6 @@ def basics(defaults, groups):
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=0, max=1000, mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Optional(
-                "group", default=defaults.get("group", "")
-            ): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[{"value": "", "label": "Independent mode"}]
-                    + [
-                        {"value": name, "label": name}
-                        for name in sorted(groups, key=str.casefold)
-                    ]
-                    + [{"value": NEW_GROUP, "label": "Create a new group…"}],
-                    mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
             vol.Required(
@@ -52,42 +40,23 @@ class ModeEditor:
 
     async def _basics(self, step_id, user_input, defaults):
         errors = {}
-        groups = await async_get_groups(self.hass)
-        choices = set(groups.names)
-        if defaults.get("group"):
-            choices.add(defaults["group"])
         if user_input is not None:
             try:
                 self._definition = validate({**defaults, **user_input})
-                group = self._definition["group"]
-                if group == NEW_GROUP:
-                    return await self.async_step_group()
-                if group and group not in choices:
-                    raise ValueError("Select an existing group")
+                self._definition["name"] = self._definition["name"].strip()
+                if getattr(self, "_states", None) and not valid_names(
+                    [
+                        self._definition["name"] if key == self._key else item["name"]
+                        for key, item in self._states.items()
+                    ]
+                ):
+                    raise ValueError("Duplicate state")
             except ValueError:
                 errors["base"] = "invalid_definition"
             else:
                 return await self.async_step_settings()
         return self.async_show_form(
-            step_id=step_id,
-            data_schema=basics(user_input or defaults, choices),
-            errors=errors,
-        )
-
-    async def async_step_group(self, user_input=None):
-        errors = {}
-        if user_input is not None:
-            try:
-                groups = await async_get_groups(self.hass)
-                self._definition["group"] = await groups.create(user_input["name"])
-            except ValueError:
-                errors["base"] = "invalid_group"
-            else:
-                return await self.async_step_settings()
-        return self.async_show_form(
-            step_id="group",
-            data_schema=vol.Schema({vol.Required("name"): str}),
-            errors=errors,
+            step_id=step_id, data_schema=basics(user_input or defaults), errors=errors
         )
 
     async def async_step_settings(self, user_input=None):
@@ -276,9 +245,43 @@ class ModesConfigFlow(ModeEditor, config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
+        return self.async_show_menu(step_id="user", menu_options=["single", "grouped"])
+
+    async def async_step_grouped(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            name = user_input["name"].strip()
+            names = [s.strip() for s in user_input["states"].split(",")]
+            taken = {
+                item.entry_id
+                for item in self.hass.config_entries.async_entries(DOMAIN)
+                if name.casefold()
+                in (
+                    item.title.casefold(),
+                    item.options.get("group", item.data.get("group", "")).casefold(),
+                )
+            }
+            if name and not taken and valid_names(names):
+                states = {
+                    uuid4().hex: validate({"name": state, "priority": 10})
+                    for state in names
+                }
+                return self.async_create_entry(
+                    title=name, data={"name": name, "states": states}
+                )
+            errors["base"] = "invalid_states"
+        return self.async_show_form(
+            step_id="grouped",
+            data_schema=vol.Schema(
+                {vol.Required("name"): str, vol.Required("states"): str}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_single(self, user_input=None):
         if user_input is None:
             return self.async_show_form(
-                step_id="user",
+                step_id="single",
                 data_schema=vol.Schema(
                     {
                         vol.Required(
@@ -299,7 +302,7 @@ class ModesConfigFlow(ModeEditor, config_entries.ConfigFlow, domain=DOMAIN):
         return await self.async_step_details()
 
     async def async_step_details(self, user_input=None):
-        name, icon, priority, group, hint = TEMPLATES[self._template]
+        name, icon, priority, _, hint = TEMPLATES[self._template]
         calendar = self._template == "shabbat"
         if calendar and not all(self.hass.states.get(key) for key in CALENDAR):
             hint += " Missing Jewish Calendar sensors. Set up Jewish Calendar first or leave the schedule off."
@@ -308,7 +311,7 @@ class ModesConfigFlow(ModeEditor, config_entries.ConfigFlow, domain=DOMAIN):
             "name": name,
             "icon": "mdi:" + icon,
             "priority": priority,
-            "group": group,
+            "group": "",
             "shabbat_schedule": calendar,
         }
         result = await self._basics("details", user_input, defaults)
@@ -334,11 +337,43 @@ class ModesOptionsFlow(ModeEditor, config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         from copy import deepcopy
 
-        return await self._basics(
-            "init", user_input, deepcopy({**self._entry.data, **self._entry.options})
+        data = deepcopy({**self._entry.data, **self._entry.options})
+        if "states" not in data:
+            return await self._basics("init", user_input, data)
+        self._states = data["states"]
+        if user_input is not None:
+            self._key = user_input["state"]
+            return await self.async_step_state()
+        choices = [
+            {"value": key, "label": item["name"]} for key, item in self._states.items()
+        ]
+        return self.async_show_form(
+            step_id="choose",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("state"): selector.SelectSelector(
+                        selector.SelectSelectorConfig(options=choices)
+                    )
+                }
+            ),
         )
 
+    async def async_step_choose(self, user_input=None):
+        return await self.async_step_init(user_input)
+
+    async def async_step_state(self, user_input=None):
+        return await self._basics("state", user_input, self._states[self._key])
+
     async def async_step_finish(self, user_input=None):
+        if hasattr(self, "_states"):
+            self._states[self._key] = self._definition
+            return self.async_create_entry(
+                title="",
+                data={
+                    "name": self._entry.options.get("name", self._entry.data["name"]),
+                    "states": self._states,
+                },
+            )
         self.hass.config_entries.async_update_entry(
             self._entry, title=self._definition["name"]
         )

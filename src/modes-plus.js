@@ -3,7 +3,7 @@ import messages from "./translations/en.json";
 import { localize, haContext } from "@ha-plus/ui";
 const t = (key, values) => localize(haContext(), messages, key, values);
 
-import { appFooter, appStyles, collectionLayoutStyles, collectionCreateButton, el, icon, button, textField, dropdown, panelHeader, notice, integrationUrl, applyPreferences, formatDateTime, showMoreInfo, showToast, loadNativeComponents, navigate, focusControl } from "@ha-plus/ui";
+import { appFooter, appStyles, collectionLayoutStyles, collectionCreateButton, el, icon, button, dropdown, panelHeader, notice, integrationUrl, applyPreferences, formatDateTime, showMoreInfo, showToast, loadNativeComponents, navigate, focusControl } from "@ha-plus/ui";
 
 /* HA+ Modes uses HA components and theme tokens, with no runtime dependencies. */
 const DOMAIN = "modes_plus";
@@ -119,7 +119,18 @@ class ModesView extends HTMLElement {
     if (!this._data) this._render();
     try {
       const data = await this._hass.callWS({ type: "modes_plus/snapshot" });
-      if (generation === this._generation) { this._data = data; this._error = ""; }
+      if (generation === this._generation) {
+        const selected = this._currentGroups?.find(g=>g.key===this._selection.group);
+        if (selected) {
+          const active = list=>list.find(m=>m.active && selected.members.some(x=>x.id===m.id))?.id || "";
+          if (active(selected.members)!==active(data.modes)) {
+            this._selection.mode=active(data.modes);
+            this._selection.duration=0;
+          }
+        }
+        this._data = data;
+        this._error = "";
+      }
     } catch (error) { this._error = error.message || this._t("unable_to_load_modes"); }
     finally {
       this._loading = false;
@@ -142,7 +153,7 @@ class ModesView extends HTMLElement {
   }
   _action(service, data) { return this._perform(() => this._hass.callService(DOMAIN, service, data)); }
   _groups(modes) {
-    const groups = new Map((this._data.groups || []).map(name => [`group:${name}`, { key: `group:${name}`, name, group: name, members: [] }]));
+    const groups = new Map();
     for (const mode of modes) {
       const key = mode.group ? `group:${mode.group}` : `mode:${mode.id}`;
       if (!groups.has(key)) groups.set(key, { key, name: mode.group || mode.name, group: mode.group || "", members: [] });
@@ -183,7 +194,7 @@ class ModesView extends HTMLElement {
     const form = el("div", undefined, "controls ha-plus-form-grid");
     if (compact) form.append(dropdown("group", this._t("group"), groups.map(item => ({ value: item.key, label: item.name })), group.key, value => this._choose("group", value), this._busy, this._hass));
     form.append(
-      dropdown("mode", this._t("mode"), [{ value: "", label: this._t("none_normal_behavior") }, ...group.members.map(mode => ({ value: mode.id, label: mode.name }))], this._selection.mode, value => this._choose("mode", value), this._busy || !group.members.length, this._hass),
+      dropdown("mode", this._t("mode"), [{ value: "", label: "Off" }, ...group.members.map(mode => ({ value: mode.id, label: group.group ? mode.name : "On" }))], this._selection.mode, value => this._choose("mode", value), this._busy || !group.members.length, this._hass),
       dropdown("duration", this._t("duration"), DURATIONS.map(([value, label]) => ({ value, label: this._t(label) })), this._selection.duration, value => this._choose("duration", value), this._busy || !this._selection.mode, this._hass),
       button(this._t("apply"), () => this._apply(group), this._busy || !group.members.length, "primary"),
     );
@@ -249,9 +260,6 @@ class ModesView extends HTMLElement {
       const value = s.attributes.device_class === "timestamp" && Number.isFinite(Date.parse(s.state)) ? formatDateTime(this._hass,s.state) : s.state + (s.attributes.unit_of_measurement ? " "+s.attributes.unit_of_measurement : "");
       history.append(button(s.attributes.mode_metric.replaceAll("_"," ")+" · "+value,()=>showMoreInfo(this,s.entity_id)));
     }
-    for (const item of this._data.history.filter(i=>i.mode_id === mode.id).slice(0,10)) {
-      history.append(el("p",[item.active ? "On" : "Off",formatDateTime(this._hass,item.at),item.active && item.source,...Object.entries(item.values || {}).map(([k,v])=>k+" = "+v)].filter(Boolean).join(" · ")));
-    }
     box.append(history);
     return box;
   }
@@ -260,9 +268,9 @@ class ModesView extends HTMLElement {
     span.dataset.deadline = date;
     return span;
   }
-  _selector(group) {
+  _selector(group,heading=true) {
     const section = el("section");
-    section.append(el("h3",group.name));
+    if (heading) section.append(el("h3",group.name));
     const row = el("div",undefined,"segments");
     row.setAttribute("role","group");
     row.setAttribute("aria-label",group.name);
@@ -270,7 +278,7 @@ class ModesView extends HTMLElement {
     for (const mode of [{id:"",name:"Off"},...group.members]) {
       const choice = el("button",mode.name);
       choice.type="button";
-      choice.disabled = this._busy || !!this._config.read_only;
+      choice.disabled = this._busy || !!this._config?.read_only;
       choice.setAttribute("aria-pressed",String(mode.id===selected));
       choice.addEventListener("click",()=>{
         if (selected!==mode.id) this._action("select",{group:group.group,mode_id:mode.id,...(!group.group ? {standalone_mode_id:group.members[0].id} : {})});
@@ -377,7 +385,7 @@ class ModesView extends HTMLElement {
     const card = el("div", undefined, `group ha-plus-group${active ? " active" : ""}`);
     const row = el("div", undefined, "ha-plus-row");
     row.append(icon(active?.icon || "mdi:layers-outline"), el("h3", group.name));
-    card.append(row, el("p", active?.name || this._t("normal_behavior"), "group-state ha-plus-value"));
+    card.append(row, el("p", active?.name || "Off", "group-state ha-plus-value"));
     if (active) {
       card.append(el("p", this._t("started", { value1: formatDateTime(this._hass, active.active.since), value2: active.active.source }), "ha-plus-muted"));
       if (active.active.until) card.append(el("p", this._t("ends", { value1: formatDateTime(this._hass, active.active.until) }), "ha-plus-muted"));
@@ -385,46 +393,18 @@ class ModesView extends HTMLElement {
       const total = Object.keys(active.effects).length + Object.keys(active.values).length;
       card.append(el("p", this._t("effective_overridden", { value1: owned, value2: total - owned }), "ha-plus-muted"));
     }
-    card.append(this._chips(group.members));
+    if (group.group) {
+      const entity = Object.values(this._hass.states).find(s=>s.entity_id?.startsWith("select.") && s.attributes.mode_id===group.members[0].device_entry);
+      if (entity) card.append(button("State and history",()=>showMoreInfo(this,entity.entity_id)));
+      card.append(this._selector(group,false));
+    } else card.append(this._chips(group.members));
     for (const mode of group.members) {
       if (mode.shabbat_schedule) card.append(this._schedule(mode));
     }
-    if (!group.members.length) card.append(el("p", this._t("no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services"), "ha-plus-muted"));
     for (const mode of group.members) {
       card.append(button(mode.name+" details",()=>{this._detailId=mode.id;this._render();}));
     }
     return card;
-  }
-  _newGroup() {
-    const detail = el("details", undefined, "create-group ha-plus-create");
-    detail.open = Boolean(this._creatingGroup);
-    detail.addEventListener("toggle", () => { this._creatingGroup = detail.open; });
-    detail.append(el("summary", this._t("create_group")));
-    const form = el("form");
-    const { field, input } = textField(this._t("group_name"), {
-      name: "group_name", required: true, maxLength: 80, disabled: this._busy,
-    });
-    input.value = this._groupDraft || "";
-    input.dataset.control = "new-group";
-    input.addEventListener("input", () => { this._groupDraft = input.value; });
-    const submit = el("button", this._t("create_group"));
-    submit.type = "submit";
-    submit.disabled = this._busy;
-    form.append(field, submit);
-    form.addEventListener("submit", event => {
-      event.preventDefault();
-      const name = input.value.trim();
-      if (!name) return;
-      this._perform(async () => {
-        const result = await this._hass.callWS({ type: "modes_plus/create_group", name });
-        this._groupDraft = "";
-        this._selection.group = `group:${result.name}`;
-        this._selection.mode = "";
-        this._selection.duration = 0;
-      });
-    });
-    detail.append(form);
-    return detail;
   }
   _groupNavigation(groups, nav, mobile) {
     const selected = this._selection.group;
@@ -526,12 +506,6 @@ class ModesView extends HTMLElement {
     if (!compact) controls.append(el("h2", this._t("choose_a_household_setting")));
     controls.append(this._controls(groups, compact));
     if (!compact) this._groupNavigation(groups, nav, mobile);
-    if (!compact) {
-      controls.append(el("p", this._t("each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri"), "ha-plus-muted"));
-      if (this._hass.user?.is_admin) {
-        controls.append(this._newGroup());
-      }
-    }
     main.append(controls);
     const grid = el("section", undefined, "grid ha-plus-card-grid");
     for (const group of groups) {
@@ -565,10 +539,6 @@ class ModesView extends HTMLElement {
       }
       if (!Object.keys(this._data.effects).length && !Object.keys(this._data.values).length) explain.append(el("p", this._t("no_settings_are_currently_controlled_by_modes"), "ha-plus-muted"));
       main.append(el("hr"), explain);
-      const history = el("details");
-      history.append(el("summary", this._t("recent_changes")));
-      for (const item of this._data.history) history.append(el("p", `${item.mode} ${item.active ? "on" : "off"} · ${[...Object.entries(item.values || {}).map(([k,v]) => k + "=" + v), formatDateTime(this._hass, item.at)].join(" · ")}`, "ha-plus-muted"));
-      main.append(el("hr"), history);
       if (this._hass.user?.is_admin) {
         const link = el("a", this._t("add_or_configure_modes_in_devices_services"));
         link.href = "/config/integrations/integration/modes_plus";

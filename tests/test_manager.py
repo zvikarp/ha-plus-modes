@@ -164,6 +164,7 @@ async def test_restart_expires_alert_and_uses_current_underlying(hass, manager, 
     restored.store.async_load = AsyncMock(return_value=saved)
     restored.store.async_save = AsyncMock()
     restored.modes = manager.modes
+    restored.owners = manager.owners
     await restored.load()
     with patch(
         "custom_components.modes_plus.manager.dt_util.utcnow",
@@ -270,6 +271,7 @@ async def test_restart_reapplies_active_effects_after_device_state_reset(
     restored.store.async_load = AsyncMock(return_value=saved)
     restored.store.async_save = AsyncMock()
     restored.modes = manager.modes
+    restored.owners = manager.owners
     await restored.load()
     await restored.start()
     assert hass.states.get("light.shelter").attributes["brightness"] == 80
@@ -345,6 +347,7 @@ async def test_calendar_rollover_restart_and_manual_controls(hass, manager, free
     restored.store.async_save = AsyncMock()
     await restored.load()
     restored.modes = manager.modes
+    restored.owners = manager.owners
     await restored.start()
     assert restored.schedule("rest")["next_off"] == "2027-01-02T16:00:00+00:00"
     assert "rest" in restored.state["active"]

@@ -11,15 +11,17 @@ class ModeEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, manager, entry, kind):
+    def __init__(self, manager, entry, kind, state_id=None):
         self.manager = manager
-        self.mode_id = entry.entry_id
-        self._attr_unique_id = f"{entry.entry_id}_{kind}"
+        self.mode_id = state_id or entry.entry_id
+        self._attr_unique_id = f"{self.mode_id}_{kind}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
             manufacturer="HA+",
-            model="Household mode",
+            model="Grouped mode"
+            if manager.grouped(entry.entry_id)
+            else "Household mode",
         )
 
     async def async_added_to_hass(self):

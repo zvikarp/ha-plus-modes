@@ -7,10 +7,12 @@ import voluptuous as vol
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, PLATFORMS
 from .frontend import async_register_frontend, async_unregister_frontend
 from .manager import ModeManager
+from .migration import combine
 
 
 def _finite_duration(value):
@@ -67,6 +69,19 @@ async def _async_initialize(hass):
             )
         hass.services.async_register(DOMAIN, service, action, schema=vol.Schema(fields))
 
+    async def migrate(call):
+        await combine(hass, call.data["mode_id"], call.data["name"])
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "combine_group",
+        migrate,
+        vol.Schema(
+            {vol.Required("mode_id"): cv.string, vol.Required("name"): cv.string}
+        ),
+    )
+
     async def started(event):
         await manager.start()
 
@@ -112,7 +127,8 @@ async def async_unload_entry(hass, entry):
         return False
     manager = hass.data[DOMAIN]
     await manager.remove(entry.entry_id)
-    if not manager.modes:
+    if not manager.modes and not manager.migrating:
+        hass.services.async_remove(DOMAIN, "combine_group")
         manager.close()
         async_unregister_frontend(hass)
         for service in ("activate", "deactivate", "select", "retry", "resume"):

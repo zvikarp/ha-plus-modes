@@ -15,10 +15,6 @@ async function setup(snapshot, fail = false) {
     states: {}, user: { is_admin: true },
     callWS: async message => {
       wsCalls.push(message);
-      if (message.type === "modes_plus/create_group") {
-        snapshot.groups.push(message.name);
-        return { name: message.name };
-      }
       return structuredClone(snapshot);
     },
     callService: async (...args) => { calls.push(args); if (fail) throw new Error("Device command rejected"); },
@@ -59,8 +55,8 @@ function apply(panel) {
 
 test("select group, mode, duration; apply one request with no separate toggles", async () => {
   const { panel, calls } = await setup(snapshot());
-  assert.match(text(panel.shadowRoot), /Groups/);
-  assert.equal(panel.shadowRoot.querySelector("label[for=group-navigation]").textContent, "Groups");
+  assert.match(text(panel.shadowRoot), /Modes/);
+  assert.equal(panel.shadowRoot.querySelector("label[for=group-navigation]").textContent, "Modes");
   assert.equal(panel.shadowRoot.querySelector('[role="switch"]'), null);
   choose(panel, "group", "Safety");
   choose(panel, "mode", "Missile Alert");
@@ -79,8 +75,8 @@ test("group heading connects active setting to inactive chips; None clears group
   choose(panel, "group", "Presence");
   const presence = [...panel.shadowRoot.querySelectorAll(".group")].find(card => card.querySelector("h3").textContent === "Presence");
   assert.equal(presence.querySelector(".group-state").textContent, "Home");
-  assert.equal(presence.querySelector('.chip[aria-label="Away: inactive"]').textContent, "Away");
-  choose(panel, "mode", "None · normal behavior");
+  assert.equal(presence.querySelector('.segments button[aria-pressed="false"]:nth-child(2)').textContent, "Away");
+  choose(panel, "mode", "Off");
   apply(panel);
   await tick();
   assert.equal(calls[0][2].group, "Presence");
@@ -158,22 +154,20 @@ test("legacy independent modes keep distinct selectors and send a scoped identit
   data.groups = [];
   const { panel, calls } = await setup(data);
   choose(panel, "group", "Missile Alert");
-  choose(panel, "mode", "Missile Alert");
+  choose(panel, "mode", "On");
   apply(panel);
   await tick();
   assert.equal(calls[0][2].group, "");
   assert.equal(calls[0][2].standalone_mode_id, "alert");
 });
 
-test("group creation is offered to admins and keeps empty groups selectable", async () => {
-  const { panel, wsCalls } = await setup(snapshot());
-  const form = panel.shadowRoot.querySelector(".create-group form");
-  form.querySelector("input").value = "Daily rhythm";
-  form.dispatchEvent(new panel.ownerDocument.defaultView.Event("submit", { cancelable: true }));
-  await tick();
-  assert.ok(wsCalls.some(message => message.type === "modes_plus/create_group" && message.name === "Daily rhythm"));
-  assert.match(text(panel.shadowRoot), /No modes yet/);
-  assert.equal(panel.shadowRoot.querySelector('[data-control="mode"]').disabled, true);
+test("no empty groups, group creation form or duplicate activity feed",async()=>{
+  const data=snapshot();
+  data.groups.push("Orphan");
+  delete data.history;
+  const {panel}=await setup(data);
+  assert.doesNotMatch(text(panel.shadowRoot),/Orphan|Create group|Recent changes/i);
+  assert.ok(panel.shadowRoot.querySelector(".ha-plus-collection-create"));
 });
 
 test("registered monochrome logo matches the supplied SVG asset", async () => {
@@ -209,21 +203,6 @@ test("mobile group selector updates the active sidebar row and mode controls", a
   picker.dispatchEvent(new window.Event("change"));
   assert.equal(panel.shadowRoot.querySelector('.ha-plus-collection-item[aria-current="page"]').textContent, "Safety");
   assert.equal(panel.shadowRoot.querySelector(".group h3").textContent, "Safety");
-});
-
-test("group drafts survive refresh and narrow-layout changes", async () => {
-  const { panel, window } = await setup(snapshot());
-  const input = panel.shadowRoot.querySelector('[name="group_name"]');
-  input.value = "Quiet evenings";
-  input.dispatchEvent(new window.Event("input"));
-  const details = input.closest("details");
-  details.open = true;
-  details.dispatchEvent(new window.Event("toggle"));
-  panel.narrow = true;
-  assert.equal(panel.shadowRoot.querySelector('[name="group_name"]'), input);
-  await panel._refresh();
-  assert.equal(panel.shadowRoot.querySelector('[name="group_name"]').value, "Quiet evenings");
-  assert.equal(panel.shadowRoot.querySelector('.create-group').open, true);
 });
 
 test("dashboard chips toggle individual modes and support read-only display", async () => {

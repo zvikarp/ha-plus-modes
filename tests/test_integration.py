@@ -119,19 +119,7 @@ async def test_real_frontend_registration(
     assert (
         hass.data["frontend_panels"]["ha-plus-modes"].sidebar_icon == "modes-plus:logo"
     )
-    await ws.send_json({"id": 2, "type": "modes_plus/create_group", "name": "Presence"})
-    created = await ws.receive_json()
-    assert created["success"]
-    assert created["result"]["name"] == "Presence"
-    await ws.send_json({"id": 3, "type": "modes_plus/snapshot"})
-    assert (await ws.receive_json())["result"]["groups"] == ["Presence"]
-    readonly = await hass_ws_client(hass, access_token=hass_read_only_access_token)
-    await readonly.send_json(
-        {"id": 1, "type": "modes_plus/create_group", "name": "Forbidden"}
-    )
-    denied = await readonly.receive_json()
-    assert not denied["success"]
-    assert "Forbidden" not in manager.groups.names
+    assert "history" not in result["result"]
     await hass.async_block_till_done()
     async_unregister_frontend(hass)
     assert "ha-plus-modes" not in hass.data["frontend_panels"]
@@ -179,3 +167,82 @@ async def test_concurrent_entry_startup_uses_one_shared_manager(hass):
         if state.attributes.get("mode_id") in manager.modes
     ]
     assert len(states) == 3
+
+
+async def test_migration_and_select(hass):
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.modes_plus.migration import combine
+
+    modes = [
+        MockConfigEntry(
+            domain="modes_plus",
+            title=name,
+            data={"name": name, "group": "Old", "values": {"volume": i}},
+        )
+        for i, name in enumerate(("Shabbat Mode", "Chag Mode"))
+    ]
+    for mode in modes:
+        mode.add_to_hass(hass)
+    with (
+        patch("custom_components.modes_plus.async_register_frontend", new=AsyncMock()),
+        patch("custom_components.modes_plus.async_unregister_frontend"),
+        patch("homeassistant.setup.async_process_deps_reqs", return_value=True),
+    ):
+        assert await hass.config_entries.async_setup(modes[0].entry_id)
+        await hass.async_start()
+        await hass.async_block_till_done()
+        registry = er.async_get(hass)
+        ids = {
+            item.entity_id
+            for mode in modes
+            for item in er.async_entries_for_config_entry(registry, mode.entry_id)
+        }
+        assert len(ids) == 12
+        owner = modes[0].entry_id
+        await hass.data["modes_plus"].change(owner, True)
+        with pytest.raises(HomeAssistantError):
+            await combine(hass, owner, "Observant")
+        await hass.data["modes_plus"].change(owner, False)
+        await hass.services.async_call(
+            "modes_plus",
+            "combine_group",
+            {"mode_id": owner, "name": "Observant"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert len(hass.config_entries.async_entries("modes_plus")) == 1
+        devices = dr.async_get(hass)
+        assert len(dr.async_entries_for_config_entry(devices, owner)) == 1
+        assert len({registry.async_get(key).device_id for key in ids}) == 1
+        select_id = registry.async_get_entity_id(
+            "select", "modes_plus", owner + "_state"
+        )
+        assert hass.states.get(select_id).attributes["options"] == [
+            "Off",
+            "Shabbat",
+            "Chag",
+        ]
+        for option in ("Shabbat", "Chag", "Off"):
+            await hass.services.async_call(
+                "select",
+                "select_option",
+                {"entity_id": select_id, "option": option},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            assert hass.states.get(select_id).state == option
+            for mode in modes:
+                key = registry.async_get_entity_id(
+                    "switch", "modes_plus", mode.entry_id + "_active"
+                )
+                assert hass.states.is_state(
+                    key,
+                    "on"
+                    if mode.title.startswith(option)
+                    or (mode.entry_id == owner and option == "Shabbat")
+                    else "off",
+                )
+        assert await hass.config_entries.async_reload(owner)
+        assert hass.states.get(select_id).state == "Off"

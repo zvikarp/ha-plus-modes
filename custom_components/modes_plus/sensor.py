@@ -16,29 +16,30 @@ from .model import resolve
 
 async def async_setup_entry(hass, entry, async_add_entities):
     manager = hass.data[DOMAIN]
-    async_add_entities(
-        [
-            ModeStatus(manager, entry, "status"),
-            *[
-                ModeTiming(manager, entry, kind)
-                for kind in (
-                    "control_source",
-                    "next_activation",
-                    "next_deactivation",
-                    "remaining_time",
-                )
-            ],
-        ]
-    )
+    entities = []
+    for key in manager.members(entry.entry_id):
+        entities.append(ModeStatus(manager, entry, "status", key))
+        entities.extend(
+            ModeTiming(manager, entry, kind, key)
+            for kind in (
+                "control_source",
+                "next_activation",
+                "next_deactivation",
+                "remaining_time",
+            )
+        )
+    async_add_entities(entities)
 
 
 class ModeTiming(ModeEntity, SensorEntity):
     """One fixed set of mode-level entities, independent of configured effects."""
 
-    def __init__(self, manager, entry, kind):
-        super().__init__(manager, entry, kind)
+    def __init__(self, manager, entry, kind, key):
+        super().__init__(manager, entry, kind, key)
         self.kind = kind
         self._attr_name = kind.replace("_", " ").capitalize()
+        if manager.grouped(entry.entry_id):
+            self._attr_name = manager.modes[key]["name"] + " " + self._attr_name.lower()
         self._attr_extra_state_attributes = {
             "mode_id": self.mode_id,
             "mode_metric": kind,
@@ -92,7 +93,11 @@ class ModeTiming(ModeEntity, SensorEntity):
 
 
 class ModeStatus(ModeEntity, SensorEntity):
-    _attr_name = "Status"
+    @property
+    def name(self):
+        mode = self.manager.modes[self.mode_id]
+        return mode["name"] + " status" if mode["group"] else "Status"
+
     _attr_icon = "mdi:home-switch"
 
     @property

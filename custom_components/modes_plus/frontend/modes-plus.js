@@ -37,15 +37,6 @@
     });
     return node;
   }
-  function nativeTextField(label, value, change) {
-    const node = el(customElements.get("ha-input") ? "ha-input" : "ha-textfield");
-    node.label = label;
-    node.placeholder = label;
-    node.value = value;
-    node.setAttribute("aria-label", label);
-    node.addEventListener("input", () => change(node.value));
-    return node;
-  }
   function nativeForm(hass, schema, data, change) {
     const form = el("ha-form");
     form.hass = hass;
@@ -907,30 +898,6 @@
     field.append(labelNode, trigger, menu);
     return field;
   }
-  function textField(label, { name, required = false, maxLength, disabled = false } = {}) {
-    const registry = document.defaultView?.customElements;
-    if (registry?.get("ha-input") || registry?.get("ha-textfield")) {
-      const input2 = nativeTextField(label, "", () => {
-      });
-      if (name !== void 0) input2.name = name;
-      input2.required = required;
-      if (maxLength !== void 0) input2.maxLength = maxLength;
-      input2.disabled = disabled;
-      input2.className = "field";
-      return { field: input2, input: input2 };
-    }
-    const field = el("label", void 0, "field");
-    field.append(el("span", label, "field-label"));
-    const input = el("input");
-    input.type = "text";
-    if (name !== void 0) input.name = name;
-    input.required = required;
-    if (maxLength !== void 0) input.maxLength = maxLength;
-    input.disabled = disabled;
-    input.autocomplete = "off";
-    field.append(input);
-    return { field, input };
-  }
   function panelHeader(title, { hass, narrow, actions = [], subtitle, domain, iconUrl, onRefresh, refreshing = false } = {}) {
     const header = el("header", void 0, "ha-plus-header");
     const menu = el("ha-menu-button");
@@ -1043,37 +1010,30 @@
     unable_to_load_modes: "Unable to load modes.",
     the_action_failed_try_again: "The action failed. Try again.",
     create_a_mode_in_devices_services_to_get_started: "Create a mode in Devices & services to get started.",
-    group: "Group",
-    mode: "Mode",
-    none_normal_behavior: "None \xB7 normal behavior",
+    group: "Mode",
+    mode: "State",
     duration: "Duration",
     apply: "Apply",
     priority: "{value1} \xB7 priority {value2}",
     no_managed_settings_use_this_mode_as_an_automation_condition: "No managed settings. Use this mode as an automation condition.",
-    normal_behavior: "Normal behavior",
     started: "Started {value1} \xB7 {value2}",
     ends: "Ends {value1}",
     effective_overridden: "{value1} effective \xB7 {value2} overridden",
-    no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services: "No modes yet. Choose this group when adding a mode in Devices & services.",
-    create_group: "Create group",
-    group_name: "Group name",
     refresh_modes: "Refresh modes",
     add_mode: "Add mode",
     integration_settings: "Integration settings",
     home_modes: "Home modes",
     "common.retry": "Retry",
     loading_modes: "Loading modes\u2026",
-    choose_a_household_setting: "Choose a household setting",
-    each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri: "Each group has one selected mode. Different groups can stay active together; higher priorities override conflicting settings. Choose None to clear a group.",
-    your_groups: "Groups",
+    choose_a_household_setting: "Set state",
+    your_groups: "Modes",
     some_device_actions_need_attention: "Some device actions need attention.",
     view_details: "View details",
     retry_device_actions: "Retry device actions",
     effective_settings: "Effective settings",
     no_settings_are_currently_controlled_by_modes: "No settings are currently controlled by modes.",
-    recent_changes: "Recent changes",
     add_or_configure_modes_in_devices_services: "Add or configure modes in Devices & services",
-    groups_household_settings_and_temporary_overrides: "Groups, household settings, and temporary overrides",
+    groups_household_settings_and_temporary_overrides: "Modes, states and temporary overrides",
     changes_applied: "Changes applied",
     "30_minutes": "30 minutes",
     "1_hour": "1 hour",
@@ -1205,6 +1165,14 @@
       try {
         const data = await this._hass.callWS({ type: "modes_plus/snapshot" });
         if (generation === this._generation) {
+          const selected = this._currentGroups?.find((g) => g.key === this._selection.group);
+          if (selected) {
+            const active = (list) => list.find((m) => m.active && selected.members.some((x) => x.id === m.id))?.id || "";
+            if (active(selected.members) !== active(data.modes)) {
+              this._selection.mode = active(data.modes);
+              this._selection.duration = 0;
+            }
+          }
           this._data = data;
           this._error = "";
         }
@@ -1242,7 +1210,7 @@
       return this._perform(() => this._hass.callService(DOMAIN, service, data));
     }
     _groups(modes) {
-      const groups = new Map((this._data.groups || []).map((name) => [`group:${name}`, { key: `group:${name}`, name, group: name, members: [] }]));
+      const groups = /* @__PURE__ */ new Map();
       for (const mode of modes) {
         const key = mode.group ? `group:${mode.group}` : `mode:${mode.id}`;
         if (!groups.has(key)) groups.set(key, { key, name: mode.group || mode.name, group: mode.group || "", members: [] });
@@ -1282,7 +1250,7 @@
       const form = el("div", void 0, "controls ha-plus-form-grid");
       if (compact) form.append(dropdown("group", this._t("group"), groups.map((item) => ({ value: item.key, label: item.name })), group.key, (value) => this._choose("group", value), this._busy, this._hass));
       form.append(
-        dropdown("mode", this._t("mode"), [{ value: "", label: this._t("none_normal_behavior") }, ...group.members.map((mode) => ({ value: mode.id, label: mode.name }))], this._selection.mode, (value) => this._choose("mode", value), this._busy || !group.members.length, this._hass),
+        dropdown("mode", this._t("mode"), [{ value: "", label: "Off" }, ...group.members.map((mode) => ({ value: mode.id, label: group.group ? mode.name : "On" }))], this._selection.mode, (value) => this._choose("mode", value), this._busy || !group.members.length, this._hass),
         dropdown("duration", this._t("duration"), DURATIONS.map(([value, label]) => ({ value, label: this._t(label) })), this._selection.duration, (value) => this._choose("duration", value), this._busy || !this._selection.mode, this._hass),
         button(this._t("apply"), () => this._apply(group), this._busy || !group.members.length, "primary")
       );
@@ -1348,9 +1316,6 @@
         const value = s.attributes.device_class === "timestamp" && Number.isFinite(Date.parse(s.state)) ? formatDateTime(this._hass, s.state) : s.state + (s.attributes.unit_of_measurement ? " " + s.attributes.unit_of_measurement : "");
         history.append(button(s.attributes.mode_metric.replaceAll("_", " ") + " \xB7 " + value, () => showMoreInfo(this, s.entity_id)));
       }
-      for (const item of this._data.history.filter((i) => i.mode_id === mode.id).slice(0, 10)) {
-        history.append(el("p", [item.active ? "On" : "Off", formatDateTime(this._hass, item.at), item.active && item.source, ...Object.entries(item.values || {}).map(([k, v]) => k + " = " + v)].filter(Boolean).join(" \xB7 ")));
-      }
       box.append(history);
       return box;
     }
@@ -1359,9 +1324,9 @@
       span.dataset.deadline = date;
       return span;
     }
-    _selector(group) {
+    _selector(group, heading = true) {
       const section = el("section");
-      section.append(el("h3", group.name));
+      if (heading) section.append(el("h3", group.name));
       const row = el("div", void 0, "segments");
       row.setAttribute("role", "group");
       row.setAttribute("aria-label", group.name);
@@ -1369,7 +1334,7 @@
       for (const mode of [{ id: "", name: "Off" }, ...group.members]) {
         const choice = el("button", mode.name);
         choice.type = "button";
-        choice.disabled = this._busy || !!this._config.read_only;
+        choice.disabled = this._busy || !!this._config?.read_only;
         choice.setAttribute("aria-pressed", String(mode.id === selected));
         choice.addEventListener("click", () => {
           if (selected !== mode.id) this._action("select", { group: group.group, mode_id: mode.id, ...!group.group ? { standalone_mode_id: group.members[0].id } : {} });
@@ -1479,7 +1444,7 @@
       const card = el("div", void 0, `group ha-plus-group${active ? " active" : ""}`);
       const row = el("div", void 0, "ha-plus-row");
       row.append(icon(active?.icon || "mdi:layers-outline"), el("h3", group.name));
-      card.append(row, el("p", active?.name || this._t("normal_behavior"), "group-state ha-plus-value"));
+      card.append(row, el("p", active?.name || "Off", "group-state ha-plus-value"));
       if (active) {
         card.append(el("p", this._t("started", { value1: formatDateTime(this._hass, active.active.since), value2: active.active.source }), "ha-plus-muted"));
         if (active.active.until) card.append(el("p", this._t("ends", { value1: formatDateTime(this._hass, active.active.until) }), "ha-plus-muted"));
@@ -1487,11 +1452,14 @@
         const total = Object.keys(active.effects).length + Object.keys(active.values).length;
         card.append(el("p", this._t("effective_overridden", { value1: owned, value2: total - owned }), "ha-plus-muted"));
       }
-      card.append(this._chips(group.members));
+      if (group.group) {
+        const entity = Object.values(this._hass.states).find((s) => s.entity_id?.startsWith("select.") && s.attributes.mode_id === group.members[0].device_entry);
+        if (entity) card.append(button("State and history", () => showMoreInfo(this, entity.entity_id)));
+        card.append(this._selector(group, false));
+      } else card.append(this._chips(group.members));
       for (const mode of group.members) {
         if (mode.shabbat_schedule) card.append(this._schedule(mode));
       }
-      if (!group.members.length) card.append(el("p", this._t("no_modes_yet_choose_this_group_when_adding_a_mode_in_devices_services"), "ha-plus-muted"));
       for (const mode of group.members) {
         card.append(button(mode.name + " details", () => {
           this._detailId = mode.id;
@@ -1499,44 +1467,6 @@
         }));
       }
       return card;
-    }
-    _newGroup() {
-      const detail = el("details", void 0, "create-group ha-plus-create");
-      detail.open = Boolean(this._creatingGroup);
-      detail.addEventListener("toggle", () => {
-        this._creatingGroup = detail.open;
-      });
-      detail.append(el("summary", this._t("create_group")));
-      const form = el("form");
-      const { field, input } = textField(this._t("group_name"), {
-        name: "group_name",
-        required: true,
-        maxLength: 80,
-        disabled: this._busy
-      });
-      input.value = this._groupDraft || "";
-      input.dataset.control = "new-group";
-      input.addEventListener("input", () => {
-        this._groupDraft = input.value;
-      });
-      const submit = el("button", this._t("create_group"));
-      submit.type = "submit";
-      submit.disabled = this._busy;
-      form.append(field, submit);
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        const name = input.value.trim();
-        if (!name) return;
-        this._perform(async () => {
-          const result = await this._hass.callWS({ type: "modes_plus/create_group", name });
-          this._groupDraft = "";
-          this._selection.group = `group:${result.name}`;
-          this._selection.mode = "";
-          this._selection.duration = 0;
-        });
-      });
-      detail.append(form);
-      return detail;
     }
     _groupNavigation(groups, nav, mobile) {
       const selected = this._selection.group;
@@ -1646,12 +1576,6 @@
       if (!compact) controls.append(el("h2", this._t("choose_a_household_setting")));
       controls.append(this._controls(groups, compact));
       if (!compact) this._groupNavigation(groups, nav, mobile);
-      if (!compact) {
-        controls.append(el("p", this._t("each_group_has_one_selected_mode_different_groups_can_stay_active_together_higher_pri"), "ha-plus-muted"));
-        if (this._hass.user?.is_admin) {
-          controls.append(this._newGroup());
-        }
-      }
       main.append(controls);
       const grid = el("section", void 0, "grid ha-plus-card-grid");
       for (const group of groups) {
@@ -1685,10 +1609,6 @@
         }
         if (!Object.keys(this._data.effects).length && !Object.keys(this._data.values).length) explain.append(el("p", this._t("no_settings_are_currently_controlled_by_modes"), "ha-plus-muted"));
         main.append(el("hr"), explain);
-        const history = el("details");
-        history.append(el("summary", this._t("recent_changes")));
-        for (const item of this._data.history) history.append(el("p", `${item.mode} ${item.active ? "on" : "off"} \xB7 ${[...Object.entries(item.values || {}).map(([k, v]) => k + "=" + v), formatDateTime(this._hass, item.at)].join(" \xB7 ")}`, "ha-plus-muted"));
-        main.append(el("hr"), history);
         if (this._hass.user?.is_admin) {
           const link = el("a", this._t("add_or_configure_modes_in_devices_services"));
           link.href = "/config/integrations/integration/modes_plus";

@@ -12,11 +12,14 @@ async def test_create_mode_with_native_device_picker(hass):
         result = await hass.config_entries.flow.async_init(
             "modes_plus", context={"source": config_entries.SOURCE_USER}
         )
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "single"}
+        )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"template": "custom"}
         )
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"name": "Night", "priority": 10, "group": ""}
+            result["flow_id"], {"name": "Night", "priority": 10}
         )
         assert result["type"] is FlowResultType.MENU
         result = await hass.config_entries.flow.async_configure(
@@ -48,7 +51,7 @@ async def test_invalid_switch_brightness_and_options_cancel_do_not_mutate(hass):
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"name": "Night", "priority": 10, "group": ""}
+        result["flow_id"], {"name": "Night", "priority": 10}
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "device"}
@@ -78,7 +81,7 @@ async def test_behavior_and_remove_are_saved_through_options(hass):
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"name": "Night", "priority": 20, "group": ""}
+        result["flow_id"], {"name": "Night", "priority": 20}
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "behavior"}
@@ -101,48 +104,36 @@ async def test_behavior_and_remove_are_saved_through_options(hass):
     assert result["data"]["priority"] == 20
 
 
-async def test_create_group_then_reuse_dropdown_choice(hass):
-    from custom_components.modes_plus.groups import NEW_GROUP
-
+async def test_grouped_creation(hass):
     with patch("custom_components.modes_plus.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_init(
-            "modes_plus", context={"source": config_entries.SOURCE_USER}
+        flow = await hass.config_entries.flow.async_init(
+            "modes_plus", context={"source": "user"}
         )
+        assert flow["menu_options"] == ["single", "grouped"]
+        fid = flow["flow_id"]
+        await hass.config_entries.flow.async_configure(fid, {"next_step_id": "grouped"})
+        for bad in ("Away", "Away,away", "Off,Home", "Home,"):
+            result = await hass.config_entries.flow.async_configure(
+                fid, {"name": "Presence", "states": bad}
+            )
+            assert result["errors"]["base"] == "invalid_states"
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"template": "custom"}
+            fid, {"name": "Presence", "states": "Home, Away"}
         )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"name": "Home", "priority": 10, "group": NEW_GROUP}
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        states = result["data"]["states"]
+        assert [s["name"] for s in states.values()] == ["Home", "Away"]
+        flow = await hass.config_entries.options.async_init(result["result"].entry_id)
+        fid = flow["flow_id"]
+        key = next(iter(states))
+        await hass.config_entries.options.async_configure(fid, {"state": key})
+        await hass.config_entries.options.async_configure(
+            fid, {"name": "Here", "priority": 15}
         )
-        assert result["step_id"] == "group"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"name": "Presence"}
+        result = await hass.config_entries.options.async_configure(
+            fid, {"next_step_id": "finish"}
         )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "finish"}
-        )
-        assert result["data"]["group"] == "Presence"
-        second = await hass.config_entries.flow.async_init(
-            "modes_plus", context={"source": config_entries.SOURCE_USER}
-        )
-        second = await hass.config_entries.flow.async_configure(
-            second["flow_id"], {"template": "custom"}
-        )
-        group_selector = next(
-            value
-            for key, value in second["data_schema"].schema.items()
-            if key.schema == "group"
-        )
-        assert {"value": "Presence", "label": "Presence"} in group_selector.config[
-            "options"
-        ]
-        second = await hass.config_entries.flow.async_configure(
-            second["flow_id"], {"name": "Away", "priority": 10, "group": "Presence"}
-        )
-        second = await hass.config_entries.flow.async_configure(
-            second["flow_id"], {"next_step_id": "finish"}
-        )
-        assert second["data"]["group"] == "Presence"
+        assert result["data"]["states"][key]["name"] == "Here"
 
 
 async def test_template_presets_and_calendar_dependency(hass):
@@ -152,6 +143,9 @@ async def test_template_presets_and_calendar_dependency(hass):
     for template in [*TEMPLATES, "shabbat"]:
         flow = await hass.config_entries.flow.async_init(
             "modes_plus", context={"source": "user"}
+        )
+        await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"next_step_id": "single"}
         )
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"], {"template": template}

@@ -75,3 +75,17 @@ select:
           max: 525600
           mode: box
           unit_of_measurement: min
+combine_group:
+  name: Migrate a legacy group
+  description: Merge an inactive legacy group into a single device. Keeps entity IDs, replaces the other entries and requires administrator access. Back up first.
+  fields:
+    mode_id:
+      name: Mode ID to keep as device owner
+      required: true
+      selector:
+        text:
+    name:
+      name: Grouped mode name
+      required: true
+      selector:
+        text:
